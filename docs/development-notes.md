@@ -50,7 +50,7 @@ Button on the watch → GncsServer → matching Android action (dismiss, reply, 
 7. **Only while locked:** if the phone is in use, the notification is dropped, not sent later.
 8. **Quiet times:** weekdays and times, also across midnight. Single apps can be let through.
 9. **Workout:** if switched on, only selected apps get through while the watch records an activity (also paused or stopped but not saved). Calls still ring unless that is switched off. The watch is only asked when the answer would change the outcome.
-10. **Duplicates:** same app, title and text within a few minutes.
+10. **Duplicates:** same app, title and text within a few minutes, as long as the earlier notification is still on the phone.
 11. **Pause:** per chat for messengers, otherwise per app. What arrives during the pause is collected and sent as one notification when it ends (“+3 more messages”).
 12. **Format:** title like “WhatsApp · Family”, the newest chat lines as “Anna: …”.
 13. **Send** with buttons: reply (if the app offers it), up to three of the app’s own buttons, Android’s reply suggestions in the free slots, dismiss.
