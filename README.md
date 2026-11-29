@@ -33,16 +33,28 @@ Technical notes are in [docs/development-notes.md](docs/development-notes.md).
 
 ## Install
 
-There are no releases yet. Build it yourself:
+Download `wristgate-<version>.apk` from the [latest release](https://github.com/Asdoos/wristgate/releases/latest) and open it on your phone. Android asks you to allow installing apps from your browser or file manager once.
+
+On first start the app walks you through the setup: allow notification access, choose your watch, let Garmin Connect hand over notifications, pick apps, send a test.
+
+The release APKs are signed with this certificate (SHA-256), so you can check that an APK is genuine, e.g. with `apksigner verify --print-certs`:
+
+```
+60:3B:FB:F5:AB:76:85:86:63:06:80:8E:3E:05:B8:13:FD:C1:27:CE:EB:FD:F6:9E:EA:38:4B:4F:B7:FA:27:4C
+```
+
+Wristgate needs to see the installed apps (`QUERY_ALL_PACKAGES`) to show their names and icons. That is fine for F-Droid, but the Play Store only allows it in exceptions, so a Play Store release is not planned.
+
+### Build it yourself
+
+You need JDK 17 or newer and the Android SDK with platform 37.2 and build tools 37.
 
 ```bash
 ./gradlew testDebugUnitTest assembleDebug
 adb install app/build/outputs/apk/debug/app-debug.apk
 ```
 
-You need JDK 17 or newer and the Android SDK with platform 37.2 and build tools 37. On first start the app walks you through the setup: allow notification access, choose your watch, let Garmin Connect hand over notifications, pick apps, send a test.
-
-Wristgate needs to see the installed apps (`QUERY_ALL_PACKAGES`) to show their names and icons. That is fine for F-Droid, but the Play Store only allows it in exceptions, so a Play Store release is not planned.
+A signed release build reads its key from the environment variables `WRISTGATE_KEYSTORE`, `WRISTGATE_KEY_ALIAS`, `WRISTGATE_STORE_PASSWORD` and `WRISTGATE_KEY_PASSWORD`; without them `./gradlew assembleRelease` builds an unsigned APK. Builds signed with different keys cannot update each other, so switching between your own build and the release means uninstalling first.
 
 ## Development
 
