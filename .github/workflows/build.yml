@@ -20,6 +20,8 @@ concurrency:
 
 env:
   BUILD_TOOLS: "37.0.0"
+  # not a secret; as a secret GitHub would mask every value containing "wristgate"
+  KEY_ALIAS: "wristgate"
   # SHA-256 of the release signing certificate; a signed build must match it
   RELEASE_CERT_SHA256: "603bfbf5ab7685866306808e3e05b813fdc127ceebfdf69eea384b4fb7fa274c"
 
@@ -63,7 +65,7 @@ jobs:
       - name: Build release APK
         env:
           WRISTGATE_KEYSTORE: ${{ steps.key.outputs.keystore }}
-          WRISTGATE_KEY_ALIAS: ${{ secrets.WRISTGATE_KEY_ALIAS }}
+          WRISTGATE_KEY_ALIAS: ${{ env.KEY_ALIAS }}
           WRISTGATE_STORE_PASSWORD: ${{ secrets.WRISTGATE_STORE_PASSWORD }}
           WRISTGATE_KEY_PASSWORD: ${{ secrets.WRISTGATE_KEY_PASSWORD }}
         # no configuration cache, so the passwords are never written to Gradle's cache
