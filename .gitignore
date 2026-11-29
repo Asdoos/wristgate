@@ -1,0 +1,12 @@
+# Gradle / Android
+.gradle/
+build/
+local.properties
+*.keystore
+*.jks
+.kotlin/
+.idea/
+*.iml
+
+# Proof of concept (kept locally, not part of the published app)
+poc/

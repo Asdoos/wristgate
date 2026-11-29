@@ -1,0 +1,1 @@
+First public version: new name Wristgate, guided setup, English and German, history with reasons and fixes, mute for one hour.

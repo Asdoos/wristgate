@@ -1,0 +1,140 @@
+/*
+ * Wristgate – filtered phone notifications on Garmin watches
+ * Copyright (C) 2026 Wristgate contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the
+ * GNU Affero General Public License as published by the Free Software Foundation, either version 3
+ * of the License, or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY.
+ * See the LICENSE file for details.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+package io.github.asdoos.wristgate.rules
+
+import android.app.Notification
+import io.github.asdoos.wristgate.notify.CallInfo
+import io.github.asdoos.wristgate.notify.parsed
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDateTime
+
+class RulesTest {
+
+    // Saturday 28.11.2026
+    private val saturdayNoon = LocalDateTime.of(2026, 11, 28, 12, 0)
+    private val on = AppRule(enabled = true)
+
+    private fun cfg(
+        rule: AppRule = on,
+        onlyWhenLocked: Boolean = true,
+        schedules: List<Schedule> = emptyList(),
+        calls: Boolean = true,
+    ) = RuleConfig(forwardCalls = calls, onlyWhenLocked = onlyWhenLocked, schedules = schedules, appRule = { rule })
+
+    private fun reason(d: Decision) = (d as Decision.Drop).reason
+
+    private val night = Schedule("n", "Night", true, Schedule.ALL_DAYS, 22 * 60, 7 * 60, allowCalls = false)
+    private val incoming = CallInfo(Notification.CallStyle.CALL_TYPE_INCOMING, "Mom", null, null)
+
+    @Test
+    fun appSwitch() {
+        assertEquals(Decision.Send, Rules.decide(parsed(), cfg(), false, saturdayNoon))
+        assertEquals("app is off", reason(Rules.decide(parsed(), cfg(AppRule(false)), false, saturdayNoon)))
+    }
+
+    @Test
+    fun ongoingSummariesAndEmptyAreIgnored() {
+        assertEquals(Decision.Ignore, Rules.decide(parsed(ongoing = true), cfg(), false, saturdayNoon))
+        assertEquals(Decision.Ignore, Rules.decide(parsed(summary = true), cfg(), false, saturdayNoon))
+        assertEquals(Decision.Ignore, Rules.decide(parsed(title = "", text = ""), cfg(), false, saturdayNoon))
+    }
+
+    @Test
+    fun mutedChannel() {
+        val rule = on.copy(mutedChannels = setOf("promo"))
+        assertEquals(Decision.Send, Rules.decide(parsed(channel = "msg"), cfg(rule), false, saturdayNoon))
+        assertTrue(reason(Rules.decide(parsed(channel = "promo"), cfg(rule), false, saturdayNoon)).startsWith("channel"))
+    }
+
+    @Test
+    fun onlyWhenLockedWithPerAppException() {
+        assertEquals("phone in use", reason(Rules.decide(parsed(), cfg(), true, saturdayNoon)))
+        assertEquals(Decision.Send, Rules.decide(parsed(), cfg(onlyWhenLocked = false), true, saturdayNoon))
+        assertEquals(Decision.Send, Rules.decide(parsed(), cfg(on.copy(sendWhenUnlocked = true)), true, saturdayNoon))
+    }
+
+    @Test
+    fun quietHoursWithAppBypass() {
+        val late = saturdayNoon.withHour(23)
+        assertEquals("quiet time \"Night\"", reason(Rules.decide(parsed(), cfg(schedules = listOf(night)), false, late)))
+        assertEquals(Decision.Send, Rules.decide(parsed(), cfg(schedules = listOf(night)), false, saturdayNoon))
+        assertEquals(
+            Decision.Send,
+            Rules.decide(parsed(), cfg(on.copy(bypassQuiet = true), schedules = listOf(night)), false, late),
+        )
+    }
+
+    @Test
+    fun callsIgnoreLockButFollowQuietHoursAndTheirSwitch() {
+        val p = parsed(pkg = "com.google.android.dialer", ongoing = true, call = incoming)
+        val off = AppRule(enabled = false)
+        assertEquals(Decision.Send, Rules.decide(p, cfg(off), true, saturdayNoon))
+        assertTrue(Rules.decide(p, cfg(off, calls = false), false, saturdayNoon) is Decision.Drop)
+        val late = saturdayNoon.withHour(2)
+        assertTrue(Rules.decide(p, cfg(off, schedules = listOf(night)), false, late) is Decision.Drop)
+        assertEquals(Decision.Send, Rules.decide(p, cfg(off, schedules = listOf(night.copy(allowCalls = true))), false, late))
+    }
+
+    @Test
+    fun endedCallsAreRemoved() {
+        val ongoingCall = CallInfo(Notification.CallStyle.CALL_TYPE_ONGOING, "Mom", null, null)
+        assertEquals(Decision.RemoveCall, Rules.decide(parsed(call = ongoingCall, ongoing = true), cfg(), false, saturdayNoon))
+        // what the Pixel phone app posts right after a call was rejected on the watch
+        val ending = parsed(pkg = "com.google.android.dialer", category = Notification.CATEGORY_CALL, ongoing = true)
+        assertEquals(Decision.RemoveCall, Rules.decide(ending, cfg(), false, saturdayNoon))
+    }
+
+    @Test
+    fun scheduleAcrossMidnightBelongsToTheStartDay() {
+        // Fridays only, 22:00–07:00
+        val fri = Schedule("f", "Fr", true, 1 shl 4, 22 * 60, 7 * 60, false)
+        val friday = LocalDateTime.of(2026, 11, 27, 0, 0)
+        assertFalse(fri.isActive(friday.withHour(21)))
+        assertTrue(fri.isActive(friday.withHour(23)))
+        assertTrue(fri.isActive(friday.plusDays(1).withHour(6).withMinute(59))) // Saturday morning
+        assertFalse(fri.isActive(friday.plusDays(1).withHour(7)))
+        assertFalse(fri.isActive(friday.withHour(3))) // Friday morning belongs to Thursday
+    }
+
+    @Test
+    fun scheduleWithinADayAndDisabled() {
+        val lunch = Schedule("l", "Mittag", true, Schedule.WORKDAYS, 12 * 60, 13 * 60, false)
+        val monday = LocalDateTime.of(2026, 11, 30, 12, 30)
+        assertTrue(lunch.isActive(monday))
+        assertFalse(lunch.isActive(monday.withHour(13)))
+        assertFalse(lunch.isActive(monday.minusDays(2))) // Saturday
+        assertFalse(lunch.copy(enabled = false).isActive(monday))
+        assertTrue(lunch.copy(startMin = 0, endMin = 0).isActive(monday.withHour(18))) // whole day
+    }
+
+    @Test
+    fun duplicateFilterWindow() {
+        val f = DuplicateFilter()
+        assertFalse(f.isDuplicate("a", "t", "m", 0, 60_000))
+        assertTrue(f.isDuplicate("a", "t", "m", 30_000, 60_000))
+        assertFalse(f.isDuplicate("a", "t", "other", 30_000, 60_000))
+        assertFalse(f.isDuplicate("a", "t", "m", 200_000, 60_000)) // expired
+    }
+
+    @Test
+    fun mutedWatchKeepsEverythingIncludingCalls() {
+        val muted = cfg().copy(mutedUntil = "15:35")
+        assertEquals("watch muted until 15:35", reason(Rules.decide(parsed(), muted, false, saturdayNoon)))
+        assertEquals("watch muted until 15:35", reason(Rules.decide(parsed(call = incoming), muted, false, saturdayNoon)))
+        // a switched-off app still says so first
+        assertEquals("app is off", reason(Rules.decide(parsed(), muted.copy(appRule = { AppRule(false) }), false, saturdayNoon)))
+        assertEquals(Decision.Send, Rules.decide(parsed(), cfg(), false, saturdayNoon))
+    }
+}

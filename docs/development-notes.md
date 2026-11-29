@@ -1,0 +1,100 @@
+# Wristgate – development notes
+
+Notes from development: how the app talks to the watch, what was found out on the way, and what has been verified on a real device. The app was called “GarminNotify” up to version 0.6.
+
+## Goal
+
+An Android app filters the phone’s notifications and sends them directly over Bluetooth to a Garmin watch (developed with a Venu 3S). Garmin Connect stays installed and connected and keeps handling sync, weather, music and updates. It only loses the notifications.
+
+## What the proof of concept showed
+
+- The watch accepts the app as a second Multi-Link client next to Garmin Connect.
+- Notifications show up with title, text and buttons. Button presses come back to the app.
+- The watch gives the notification subscription (GNCS) to **one** client only.
+- If Garmin Connect has no notification access in Android, the subscription goes to Wristgate, even when Garmin Connect connected first. Garmin Connect does not need to restart for this.
+- Without Wristgate, Garmin Connect gets the subscription back.
+- Android freezes background apps, so the app needs a foreground service.
+
+## Architecture
+
+```
+Android notification
+  → NotificationListener   reads app, channel, category, title, text, chat lines, buttons
+  → NotificationParser     turns it into one uniform record
+  → Rules                  send, drop or hold (always with a reason)
+  → Forwarder              app name in the title, readable group chats, buttons
+  → GncsServer             keeps the records for the watch and answers its requests
+  → WatchLink (GFDI)       Bluetooth connection over Multi-Link
+  → watch
+Button on the watch → GncsServer → matching Android action (dismiss, reply, …)
+```
+
+| Package | Responsibility |
+|---|---|
+| `link/` | Multi-Link channel, GFDI framing, COBS, CRC, handshake, minimal protobuf, reconnecting |
+| `gncs/` | Subscription state, announcing, delivering contents, removing, actions from the watch, picture transfers |
+| `notify/` | NotificationListenerService, parser for plain notifications, chats (MessagingStyle) and calls, pictures |
+| `rules/` | Rules, quiet times, duplicate filter, pauses with summary |
+| `data/` | Settings, backup format (JSON), decision history (SQLite), plain-language explanations of the history |
+| `service/` | Foreground service and companion device presence, so Android neither freezes the app nor misses the watch coming into range |
+| `ui/` | Jetpack Compose interface |
+
+## How a notification is handled
+
+1. **Ignore:** own notifications, ongoing ones (music, navigation, downloads), group summaries, empty updates.
+2. **App on?** New apps start switched off. The app remembers every app that posts something and asks about new ones.
+3. **Notification types:** per app, single channels can be switched off. Android only reveals other apps’ channels to a registered companion app.
+4. **Android’s classification:** promotions and recommendations are kept away by default.
+5. **Chats and senders:** allow or block list per app, e.g. only selected WhatsApp chats.
+6. **Muted:** “mute watch for 1 hour” keeps everything away, calls included.
+7. **Only while locked:** if the phone is in use, the notification is dropped, not sent later.
+8. **Quiet times:** weekdays and times, also across midnight. Single apps can be let through.
+9. **Duplicates:** same app, title and text within a few minutes.
+10. **Pause:** per chat for messengers, otherwise per app. What arrives during the pause is collected and sent as one notification when it ends (“+3 more messages”).
+11. **Format:** title like “WhatsApp · Family”, the newest chat lines as “Anna: …”.
+12. **Send** with buttons: reply (if the app offers it), up to three of the app’s own buttons, Android’s reply suggestions in the free slots, dismiss.
+13. **History:** time, app, title, outcome and reason. `data/Explain.kt` turns the stored reasons into plain words and, where possible, offers a one-tap fix.
+
+When the notification disappears on the phone, it is removed from the watch too.
+
+## Calls
+
+Whoever holds the subscription also gets the calls, so they must work from day one. The phone app posts an incoming call as a notification of category `call` with answer and decline actions (CallStyle). Wristgate sends it to the watch with Garmin’s identifier `com.garmin.gncs.phone.incoming` and wires up the buttons. No phone permissions are needed. Missed calls go out as `com.garmin.gncs.phone.missed`.
+
+## Protocol details
+
+- **Icons:** the watch picks a notification’s icon by its GNCS category. Wristgate follows Garmin Connect 5.31: first its table of known apps (WhatsApp → social, Gmail → email, Google Messages → SMS …), then the notification’s Android category (social, msg, email, event), then the default SMS app, otherwise “other”.
+- **Conversation:** attribute 129 is the CONVERSATION_ID; Garmin Connect puts the chat’s shortcut id there.
+- **Pictures:** Wristgate reads the picture of the newest chat message or a notification’s big picture and flags the notification with HAS_ATTACHMENTS (MEDIA_OBJECT_COUNT 1). The watch then asks via protobuf (Smart 49 → GNCS MediaRequest) for a given width, Wristgate answers with a MediaResponse and a transfer id, and the watch fetches the data through the DataTransferService (Smart 7) in chunks of up to 461 bytes. With high connection priority during the transfer and writes without response, a 7 KB picture takes about 2.5 seconds instead of 12. Chats without a photo get the last sender’s profile picture.
+- **Replies:** the watch offers its own canned replies. The chosen text arrives as PERFORM_NOTIFICATION_ACTION 95 and is sent through the notification’s RemoteInput action.
+- **Android’s assistant:** Wristgate uses the results of Android’s notification assistant (Android System Intelligence, Gemini Nano on Pixels) from the ranking: the system channel `android.app.promotions/recs/news/social` as classification, `Ranking.getSummarization()` (API 36.1) as summary and `Ranking.getSmartReplies()` as extra buttons. Gemini Nano itself is only available to foreground apps through ML Kit, so it cannot be used directly. Without these results everything works as before.
+
+## Verified on a device
+
+Pixel with Android 17 and a Venu 3S:
+
+- Taking over the subscription, reconnecting after an app update, long texts, group chats with senders, dismissing in sync.
+- Calls ring on the watch; declining on the watch declines on the phone.
+- Only while locked, per-app exception, channels, app name in the title, duplicates.
+- Pause per chat with a summary at the end, chat filter, counters like “(3 messages)” removed from titles.
+- Replies with the watch’s canned texts and the app’s own buttons (self test).
+- Icons as with Garmin Connect, pictures and profile pictures.
+- History survives restarts, backup and restore (also of backups from the old app name).
+- Android’s classification arrives and keeps promotions away.
+- The guided setup on a fresh install, the test on the watch, mute and unmute.
+
+Not verified yet: answering a call on the watch, replies to real messenger chats (WhatsApp, Signal, Messages), quiet times over a real night, Android’s summaries and reply suggestions on the watch, behaviour after losing the connection for a long time or after a phone restart, light mode on a device.
+
+## Risks
+
+- **Watch firmware updates** may change how Multi-Link or GNCS behave.
+- **Garmin Connect updates** may change the handover of the subscription, e.g. if Garmin Connect keeps it despite missing access.
+- **Licence:** the protocol implementation is based on Gadgetbridge (AGPL-3.0-or-later), so Wristgate is AGPL-3.0-or-later as well.
+
+## Building and testing
+
+```bash
+./gradlew testDebugUnitTest assembleDebug
+```
+
+The APK ends up in `app/build/outputs/apk/debug/app-debug.apk`. Diagnostic lines are logged with the tag `Wristgate` (`adb logcat -s Wristgate:D`).

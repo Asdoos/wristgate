@@ -1,0 +1,135 @@
+/*
+ * Wristgate – filtered phone notifications on Garmin watches
+ * Copyright (C) 2026 Wristgate contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the
+ * GNU Affero General Public License as published by the Free Software Foundation, either version 3
+ * of the License, or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY.
+ * See the LICENSE file for details.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+package io.github.asdoos.wristgate
+
+import android.app.Application
+import android.content.Context
+import android.content.Intent
+import io.github.asdoos.wristgate.data.EventLog
+import io.github.asdoos.wristgate.data.Settings
+import io.github.asdoos.wristgate.gncs.WatchNotification
+import io.github.asdoos.wristgate.link.WatchLink
+import io.github.asdoos.wristgate.notify.Images
+import io.github.asdoos.wristgate.notify.NotificationListener
+import io.github.asdoos.wristgate.service.WatchService
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** When the phone last delivered which AI result (0 = not seen since the app started). */
+data class AiStatus(
+    val lastCategory: Long = 0,
+    val lastCategoryName: String? = null,
+    val lastSummary: Long = 0,
+    val lastSmartReplies: Long = 0,
+)
+
+data class LinkStatus(
+    val state: WatchLink.State = WatchLink.State.STOPPED,
+    val subscribed: Boolean = false,
+    val watchName: String? = null,
+)
+
+/** Process-wide wiring between the watch service, the notification listener and the UI. */
+object Hub {
+    lateinit var settings: Settings
+        private set
+    val log = EventLog()
+    val images = Images()
+
+    private val _link = MutableStateFlow(LinkStatus())
+    val link: StateFlow<LinkStatus> = _link.asStateFlow()
+
+    private val _ai = MutableStateFlow(AiStatus())
+    val ai: StateFlow<AiStatus> = _ai.asStateFlow()
+
+    fun noteAi(r: io.github.asdoos.wristgate.notify.AiResults) {
+        val now = System.currentTimeMillis()
+        val s = _ai.value
+        if (r.category == null && r.summary == null && r.smartReplies.isEmpty()) return
+        _ai.value = s.copy(
+            lastCategory = if (r.category != null) now else s.lastCategory,
+            lastCategoryName = r.category ?: s.lastCategoryName,
+            lastSummary = if (r.summary != null) now else s.lastSummary,
+            lastSmartReplies = if (r.smartReplies.isNotEmpty()) now else s.lastSmartReplies,
+        )
+    }
+
+    private val _listenerConnected = MutableStateFlow(false)
+    val listenerConnected: StateFlow<Boolean> = _listenerConnected.asStateFlow()
+
+    @Volatile
+    var service: WatchService? = null
+
+    @Volatile
+    var listener: NotificationListener? = null
+        set(v) {
+            field = v
+            _listenerConnected.value = v != null
+        }
+
+    fun init(app: Application) {
+        settings = Settings(app)
+        log.attach(app)
+    }
+
+    fun setLink(status: LinkStatus) {
+        _link.value = status
+    }
+
+    /** Posted while the service was not running yet; handed over in [drainPending]. */
+    private val pendingPosts = java.util.concurrent.ConcurrentLinkedQueue<WatchNotification>()
+
+    fun post(ctx: Context, n: WatchNotification) {
+        val s = service
+        if (s != null) {
+            s.link.post(n)
+        } else {
+            pendingPosts.add(n)
+            while (pendingPosts.size > 20) pendingPosts.poll()
+            startService(ctx)
+        }
+    }
+
+    fun drainPending(link: WatchLink) {
+        while (true) link.post(pendingPosts.poll() ?: break)
+    }
+
+    fun remove(id: Int) {
+        service?.link?.remove(id)
+    }
+
+    fun onWatchAction(n: WatchNotification, action: Int, text: String?) {
+        listener?.onWatchAction(n, action, text)
+            ?: log.link("Action from the watch, but notification access is missing")
+    }
+
+    fun startService(ctx: Context) {
+        if (settings.watchAddress == null) return
+        try {
+            ctx.startForegroundService(Intent(ctx, WatchService::class.java))
+        } catch (e: Exception) {
+            log.link("Service cannot start: ${e.javaClass.simpleName}")
+        }
+    }
+
+    fun stopService(ctx: Context) {
+        ctx.startService(Intent(ctx, WatchService::class.java).setAction(WatchService.ACTION_STOP))
+    }
+}
+
+class WristgateApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        Hub.init(this)
+    }
+}

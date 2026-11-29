@@ -1,0 +1,12 @@
+Wristgate entscheidet, welche Benachrichtigungen vom Handy auf deine Garmin-Uhr kommen, und schickt sie direkt per Bluetooth. Garmin Connect bleibt installiert und kümmert sich weiter um alles andere.
+
+<ul>
+<li>Apps an- und ausschalten, nur ausgewählte Chats senden, einzelne Arten von Benachrichtigungen abschalten</li>
+<li>Nur bei gesperrtem Handy, Ruhezeiten, eine Stunde stumm, höchstens einmal Vibrieren alle paar Minuten</li>
+<li>Anrufe, Antworten, die Knöpfe der App, Fotos und Profilbilder auf der Uhr</li>
+<li>Hält Werbung fern und nutzt Androids Zusammenfassungen und Antwortvorschläge, wenn vorhanden</li>
+<li>Verlauf mit dem Grund für jede Entscheidung und einer Lösung mit einem Tipp</li>
+<li>Kein Internetzugang: Deine Benachrichtigungen gehen nur an deine Uhr</li>
+</ul>
+
+Experimentell: getestet mit einer Venu 3S. Nicht mit Garmin verbunden. Garmin und Garmin Connect sind Marken von Garmin Ltd. oder ihren Tochtergesellschaften.

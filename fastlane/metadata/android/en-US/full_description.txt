@@ -1,0 +1,12 @@
+Wristgate decides which phone notifications reach your Garmin watch and sends them there directly over Bluetooth. Garmin Connect stays installed and keeps doing everything else.
+
+<ul>
+<li>Switch apps on or off, send only selected chats, switch off single notification types</li>
+<li>Only while the phone is locked, quiet times, mute for an hour, at most one buzz every few minutes</li>
+<li>Calls, replies, the app's own buttons, photos and profile pictures on the watch</li>
+<li>Keeps promotions away and uses Android's summaries and reply suggestions when available</li>
+<li>History with the reason for every decision and a one-tap fix</li>
+<li>No internet permission: your notifications only go to your watch</li>
+</ul>
+
+Experimental: tested with a Venu 3S. Not affiliated with Garmin. Garmin and Garmin Connect are trademarks of Garmin Ltd. or its subsidiaries.
