@@ -24,7 +24,7 @@ android {
     // Release signing comes from environment variables, so no key or password lives in the repo:
     // WRISTGATE_KEYSTORE, WRISTGATE_KEY_ALIAS, WRISTGATE_STORE_PASSWORD, WRISTGATE_KEY_PASSWORD.
     // Without them the release build is unsigned (e.g. for F-Droid, which signs itself).
-    val keystore = providers.environmentVariable("WRISTGATE_KEYSTORE").orNull
+    val keystore = providers.environmentVariable("WRISTGATE_KEYSTORE").orNull?.takeIf { it.isNotBlank() }
     signingConfigs {
         if (keystore != null) {
             create("release") {

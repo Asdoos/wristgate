@@ -56,6 +56,8 @@ adb install app/build/outputs/apk/debug/app-debug.apk
 
 A signed release build reads its key from the environment variables `WRISTGATE_KEYSTORE`, `WRISTGATE_KEY_ALIAS`, `WRISTGATE_STORE_PASSWORD` and `WRISTGATE_KEY_PASSWORD`; without them `./gradlew assembleRelease` builds an unsigned APK. Builds signed with different keys cannot update each other, so switching between your own build and the release means uninstalling first.
 
+GitHub Actions runs the tests and lint and builds the APK for every push and pull request ([workflow](.github/workflows/build.yml)). Pushing a tag `vX.Y.Z` that matches `versionName` publishes the signed APK as a release.
+
 ## Development
 
 - Kotlin, Jetpack Compose, no other runtime libraries.
