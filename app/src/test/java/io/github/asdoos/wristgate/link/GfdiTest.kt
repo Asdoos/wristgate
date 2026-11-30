@@ -13,7 +13,7 @@ package io.github.asdoos.wristgate.link
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GfdiTest {
@@ -62,16 +62,74 @@ class GfdiTest {
             assertEquals(0, enc.last().toInt())
             val dec = Gfdi.CobsDecoder()
             // feed in BLE-sized pieces
-            var out: ByteArray? = null
+            var out: List<ByteArray> = emptyList()
             var pos = 0
             while (pos < enc.size) {
                 val n = minOf(20, enc.size - pos)
                 val r = dec.feed(enc, pos, n)
                 pos += n
-                if (pos < enc.size) assertNull(r) else out = r
+                if (pos < enc.size) assertTrue(r.isEmpty()) else out = r
             }
-            assertArrayEquals(input, out)
+            assertEquals(1, out.size)
+            assertArrayEquals(input, out[0])
         }
+    }
+
+    @Test
+    fun crcIsCrc16Arc() {
+        // standard check value of CRC-16/ARC
+        assertEquals(0xBB3D, Gfdi.crc(0, "123456789".toByteArray(Charsets.US_ASCII)))
+        // a running checksum over two parts equals the checksum over the whole
+        val a = ByteArray(300) { (it * 7).toByte() }
+        val b = ByteArray(123) { (it * 13 + 5).toByte() }
+        assertEquals(Gfdi.crc(0, a + b), Gfdi.crc(Gfdi.crc(0, a), b))
+        assertEquals(Gfdi.crc(0, b), Gfdi.crc(0, a + b, a.size, b.size))
+    }
+
+    @Test
+    fun cobsKnownEncodings() {
+        fun enc(vararg b: Int) = Gfdi.cobsEncode(ByteArray(b.size) { b[it].toByte() }).joinToString(" ") { "%02x".format(it) }
+        assertEquals("00 01 01 00", enc(0x00))
+        assertEquals("00 01 01 01 00", enc(0x00, 0x00))
+        assertEquals("00 03 11 22 02 33 00", enc(0x11, 0x22, 0x00, 0x33))
+        assertEquals("00 05 11 22 33 44 00", enc(0x11, 0x22, 0x33, 0x44))
+        assertEquals("00 02 11 01 01 01 00", enc(0x11, 0x00, 0x00, 0x00))
+        // a full block at the very end is followed by an empty block (the form the watch has accepted)
+        val full = Gfdi.cobsEncode(ByteArray(254) { (it + 1).toByte() })
+        assertEquals(258, full.size)
+        assertEquals(0xFF, full[1].toInt() and 0xFF)
+        assertEquals("01 00", full.takeLast(2).joinToString(" ") { "%02x".format(it) })
+    }
+
+    @Test
+    fun cobsDecodesWithAndWithoutTrailingEmptyBlock() {
+        val data = ByteArray(254) { (it + 1).toByte() }
+        assertArrayEquals(data, Gfdi.cobsDecode(byteArrayOf(0xFF.toByte()) + data))
+        assertArrayEquals(data, Gfdi.cobsDecode(byteArrayOf(0xFF.toByte()) + data + byteArrayOf(1)))
+    }
+
+    @Test
+    fun decoderSplitsSeveralFramesInOneNotification() {
+        val a = byteArrayOf(1, 0, 2)
+        val b = byteArrayOf(0, 0, 9, 8)
+        val both = Gfdi.cobsEncode(a) + Gfdi.cobsEncode(b)
+        val out = Gfdi.CobsDecoder().feed(both, 0, both.size)
+        assertEquals(2, out.size)
+        assertArrayEquals(a, out[0])
+        assertArrayEquals(b, out[1])
+    }
+
+    @Test
+    fun decoderSkipsBrokenFramesAndRecovers() {
+        val dec = Gfdi.CobsDecoder(maxFrame = 100)
+        val good = byteArrayOf(4, 5, 0, 6)
+        // a block that claims more bytes than the frame holds (e.g. a lost notification)
+        val truncated = byteArrayOf(0, 9, 1, 2, 0)
+        val tooLong = byteArrayOf(0) + ByteArray(150) { 3 } + byteArrayOf(0)
+        val stream = truncated + tooLong + Gfdi.cobsEncode(good)
+        val out = dec.feed(stream, 0, stream.size)
+        assertEquals(1, out.size)
+        assertArrayEquals(good, out[0])
     }
 
     @Test

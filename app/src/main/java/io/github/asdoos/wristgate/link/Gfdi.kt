@@ -62,85 +62,93 @@ object Gfdi {
         else -> type.toString()
     }
 
-    // ---- CRC (Garmin nibble table) -----------------------------------------------------------
+    // ---- CRC ----------------------------------------------------------------------------------
 
-    private val CRC_TABLE = intArrayOf(
-        0x0000, 0xCC01, 0xD801, 0x1400, 0xF001, 0x3C00, 0x2800, 0xE401,
-        0xA001, 0x6C00, 0x7800, 0xB401, 0x5000, 0x9C01, 0x8801, 0x4400,
-    )
-
+    /**
+     * CRC-16/ARC: reflected polynomial 0x8005 (0xA001), no final XOR. Garmin uses it for GFDI frames,
+     * NOTIFICATION_DATA uploads and FIT files. [start] continues a running checksum (0 for a new one).
+     */
     fun crc(start: Int, data: ByteArray, off: Int = 0, len: Int = data.size): Int {
         var crc = start
         for (i in off until off + len) {
-            val b = data[i].toInt()
-            crc = (((crc shr 4) and 4095) xor CRC_TABLE[crc and 15]) xor CRC_TABLE[b and 15]
-            crc = (((crc shr 4) and 4095) xor CRC_TABLE[crc and 15]) xor CRC_TABLE[(b shr 4) and 15]
+            crc = crc xor (data[i].toInt() and 0xFF)
+            repeat(8) {
+                crc = if (crc and 1 != 0) (crc ushr 1) xor 0xA001 else crc ushr 1
+            }
         }
         return crc
     }
 
-    // ---- COBS (Garmin variant with a leading and a trailing zero) -----------------------------
+    // ---- COBS ---------------------------------------------------------------------------------
+    //
+    // Consistent Overhead Byte Stuffing (Cheshire & Baker, 1999) removes every 0x00 from a message,
+    // so 0x00 can mark frame boundaries. The data is split into blocks; each block starts with a
+    // code byte n: n-1 data bytes follow, then a 0x00 that was removed, unless n is 0xFF (a full
+    // block of 254 bytes) or the block is the last one. Garmin puts a 0x00 before and after every
+    // frame.
 
+    /** Encodes [data] as one frame: 0x00, the COBS blocks, 0x00. */
     fun cobsEncode(data: ByteArray): ByteArray {
-        val out = ByteArrayOutputStream(data.size + data.size / 254 + 4)
-        out.write(0)
-        var pos = 0
-        var lastByteWasZero = false
-        while (pos < data.size) {
-            var start = pos
-            var zeroIndex = pos
-            while (pos < data.size) {
-                val c = data[pos++]
-                if (c.toInt() == 0) break
-                zeroIndex++
+        val out = ByteArray(data.size + data.size / 254 + 3)
+        var codeAt = 1 // position of the current block's code byte; out[0] stays 0x00
+        var n = 2
+        var code = 1
+        for (b in data) {
+            if (b.toInt() != 0) {
+                out[n++] = b
+                code++
             }
-            lastByteWasZero = pos > zeroIndex
-            var size = zeroIndex - start
-            while (size >= 0xFE) {
-                out.write(0xFF)
-                out.write(data, start, 0xFE)
-                size -= 0xFE
-                start += 0xFE
+            if (b.toInt() == 0 || code == 0xFF) {
+                out[codeAt] = code.toByte()
+                codeAt = n++
+                code = 1
             }
-            out.write(size + 1)
-            out.write(data, start, size)
         }
-        if (lastByteWasZero) out.write(0x01)
-        out.write(0)
+        out[codeAt] = code.toByte()
+        n++ // closing 0x00
+        return out.copyOf(n)
+    }
+
+    /** Decodes the COBS blocks of one frame (without its 0x00 delimiters); null if malformed. */
+    fun cobsDecode(frame: ByteArray): ByteArray? {
+        val out = ByteArrayOutputStream(frame.size)
+        var i = 0
+        while (i < frame.size) {
+            val code = frame[i].toInt() and 0xFF
+            if (code == 0 || i + code > frame.size) return null
+            out.write(frame, i + 1, code - 1)
+            i += code
+            if (code != 0xFF && i < frame.size) out.write(0)
+        }
         return out.toByteArray()
     }
 
-    /** Collects BLE fragments until a complete COBS frame (ending in 0x00) has arrived. */
-    class CobsDecoder {
-        private val buf = ByteArrayOutputStream()
+    /**
+     * Splits the bytes coming from the watch at the 0x00 delimiters and decodes each frame. Bluetooth
+     * notifications may cut a frame anywhere, so bytes are collected across calls.
+     */
+    class CobsDecoder(private val maxFrame: Int = 65536) {
+        private val frame = ByteArrayOutputStream()
+        private var tooLong = false
 
-        fun reset() = buf.reset()
+        fun reset() {
+            frame.reset()
+            tooLong = false
+        }
 
-        /** Returns a decoded message, or null while the frame is still incomplete. */
-        fun feed(bytes: ByteArray, off: Int, len: Int): ByteArray? {
-            if (buf.size() + len > 65536) {
-                buf.reset()
-                return null
-            }
-            buf.write(bytes, off, len)
-            val b = buf.toByteArray()
-            if (b.size < 4 || b[b.size - 1].toInt() != 0) return null
-            buf.reset()
-            if (b[0].toInt() != 0) return null
-            val dec = ByteArrayOutputStream(b.size)
-            var i = 1
-            val end = b.size - 1
-            try {
-                while (i < end) {
-                    val code = b[i++].toInt() and 0xFF
-                    if (code == 0) break
-                    for (k in 0 until code - 1) dec.write(b[i++].toInt())
-                    if (code != 0xFF && i < end) dec.write(0)
+        /** Returns the messages completed by these bytes: usually none or one. */
+        fun feed(bytes: ByteArray, off: Int, len: Int): List<ByteArray> {
+            val done = ArrayList<ByteArray>(1)
+            for (i in off until off + len) {
+                val b = bytes[i].toInt()
+                if (b != 0) {
+                    if (frame.size() < maxFrame) frame.write(b) else tooLong = true
+                    continue
                 }
-            } catch (e: IndexOutOfBoundsException) {
-                return null
+                if (frame.size() > 0 && !tooLong) cobsDecode(frame.toByteArray())?.let(done::add)
+                reset()
             }
-            return dec.toByteArray()
+            return done
         }
     }
 
