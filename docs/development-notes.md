@@ -98,3 +98,9 @@ Not verified yet: answering a call on the watch, replies to real messenger chats
 ```
 
 The APK ends up in `app/build/outputs/apk/debug/app-debug.apk`. Diagnostic lines are logged with the tag `Wristgate` (`adb logcat -s Wristgate:D`).
+
+## Releasing
+
+1. Raise `versionCode` and `versionName` in `app/build.gradle.kts` and add `fastlane/metadata/android/<lang>/changelogs/<versionCode>.txt`.
+2. Commit, then push a tag `v<versionName>`. GitHub Actions builds the APK, signs it with the release key from the repository secrets, checks the certificate and publishes it as a release.
+3. F-Droid picks up new tags by itself (`UpdateCheckMode: Tags`). The recipe submitted to fdroiddata is kept in [docs/fdroid/](fdroid/io.github.asdoos.wristgate.yml); F-Droid builds from source and signs with its own key, so F-Droid and GitHub builds cannot update each other.

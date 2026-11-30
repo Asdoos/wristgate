@@ -1,0 +1,25 @@
+Categories:
+  - Connectivity
+  - Notification
+License: AGPL-3.0-or-later
+SourceCode: https://github.com/Asdoos/wristgate
+IssueTracker: https://github.com/Asdoos/wristgate/issues
+Changelog: https://github.com/Asdoos/wristgate/releases
+
+AutoName: Wristgate
+
+RepoType: git
+Repo: https://github.com/Asdoos/wristgate.git
+
+Builds:
+  - versionName: 0.7.0
+    versionCode: 7
+    commit: f51eb630cd71216ac8ffbb2ab5053828d434851c
+    subdir: app
+    gradle:
+      - yes
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: 0.7.0
+CurrentVersionCode: 7
