@@ -303,7 +303,7 @@ class WatchLink(context: Context, private val listener: Listener) {
                 if (g != gatt || c.uuid != rx?.uuid || v.isEmpty()) return@post
                 when (v[0].toInt() and 0xFF) {
                     0 -> onHandleManagement(v)
-                    handle -> cobs.feed(v, 1, v.size - 1)?.let(::onGfdi)
+                    handle -> cobs.feed(v, 1, v.size - 1).forEach(::onGfdi)
                     // other handles belong to other clients sharing this characteristic
                 }
             }
