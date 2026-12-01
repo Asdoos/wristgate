@@ -49,11 +49,12 @@ Button on the watch → GncsServer → matching Android action (dismiss, reply, 
 6. **Muted:** “mute watch for 1 hour” keeps everything away, calls included.
 7. **Only while locked:** if the phone is in use, the notification is dropped, not sent later.
 8. **Quiet times:** weekdays and times, also across midnight. Single apps can be let through.
-9. **Duplicates:** same app, title and text within a few minutes.
-10. **Pause:** per chat for messengers, otherwise per app. What arrives during the pause is collected and sent as one notification when it ends (“+3 more messages”).
-11. **Format:** title like “WhatsApp · Family”, the newest chat lines as “Anna: …”.
-12. **Send** with buttons: reply (if the app offers it), up to three of the app’s own buttons, Android’s reply suggestions in the free slots, dismiss.
-13. **History:** time, app, title, outcome and reason. `data/Explain.kt` turns the stored reasons into plain words and, where possible, offers a one-tap fix.
+9. **Workout:** if switched on, only selected apps get through while the watch records an activity (also paused or stopped but not saved). Calls still ring unless that is switched off. The watch is only asked when the answer would change the outcome.
+10. **Duplicates:** same app, title and text within a few minutes.
+11. **Pause:** per chat for messengers, otherwise per app. What arrives during the pause is collected and sent as one notification when it ends (“+3 more messages”).
+12. **Format:** title like “WhatsApp · Family”, the newest chat lines as “Anna: …”.
+13. **Send** with buttons: reply (if the app offers it), up to three of the app’s own buttons, Android’s reply suggestions in the free slots, dismiss.
+14. **History:** time, app, title, outcome and reason. `data/Explain.kt` turns the stored reasons into plain words and, where possible, offers a one-tap fix.
 
 When the notification disappears on the phone, it is removed from the watch too.
 
@@ -67,6 +68,9 @@ Whoever holds the subscription also gets the calls, so they must work from day o
 - **Conversation:** attribute 129 is the CONVERSATION_ID; Garmin Connect puts the chat’s shortcut id there.
 - **Pictures:** Wristgate reads the picture of the newest chat message or a notification’s big picture and flags the notification with HAS_ATTACHMENTS (MEDIA_OBJECT_COUNT 1). The watch then asks via protobuf (Smart 49 → GNCS MediaRequest) for a given width, Wristgate answers with a MediaResponse and a transfer id, and the watch fetches the data through the DataTransferService (Smart 7) in chunks of up to 461 bytes. With high connection priority during the transfer and writes without response, a 7 KB picture takes about 2.5 seconds instead of 12. Chats without a photo get the last sender’s profile picture.
 - **Replies:** the watch offers its own canned replies. The chosen text arrives as PERFORM_NOTIFICATION_ACTION 95 and is sent through the notification’s RemoteInput action.
+- **Battery:** right after registering and then every 15 minutes, Wristgate sends a protobuf request (Smart 8 → DeviceStatus RemoteDeviceBatteryStatusRequest). The watch answers with status, level and battery state (normal, low, critical, charging); the Venu 3S sends no estimate of the hours left. When the watch reports a changed battery state, Wristgate asks again. The older GFDI message BATTERY_STATUS (5023) has not been seen from the Venu 3S.
+- **Workout:** with the workout rule on, Wristgate decides each notification twice, as if a workout were running and as if not. Only if the outcomes differ, it asks the watch (Smart 8 → DeviceStatus GetCurrentActivityStatusRequest) and waits for the answer, about 0.2 seconds on the Venu 3S. The answer is OFF, STOPPED, PAUSED or ON; everything but OFF counts as a workout. Answers are reused for 15 seconds; without an answer within 2 seconds the notification is treated as outside a workout. The watch does not report on its own when an activity starts.
+- **Own quick replies (not possible):** the watch's reply texts (SmsNotificationService, Smart 16, SmsCannedList for messages and declined calls) stay with Garmin Connect. Tried on the Venu 3S: an SmsCannedListChangedNotification from Wristgate, additionally announcing CUSTOM_CANNED_TEXT_LIST_SUPPORT (capability 68) and SMS_NOTIFICATIONS (51), and an sms_notification_request in the feature capabilities exchange. The watch acknowledges everything and even reports that it accepts both lists, but it never asks Wristgate for them, neither on connecting nor when Reply is opened. The texts can be changed in Garmin Connect.
 - **Android’s assistant:** Wristgate uses the results of Android’s notification assistant (Android System Intelligence, Gemini Nano on Pixels) from the ranking: the system channel `android.app.promotions/recs/news/social` as classification, `Ranking.getSummarization()` (API 36.1) as summary and `Ranking.getSmartReplies()` as extra buttons. Gemini Nano itself is only available to foreground apps through ML Kit, so it cannot be used directly. Without these results everything works as before.
 
 ## Verified on a device
@@ -82,6 +86,8 @@ Pixel with Android 17 and a Venu 3S:
 - History survives restarts, backup and restore (also of backups from the old app name).
 - Android’s classification arrives and keeps promotions away.
 - The guided setup on a fresh install, the test on the watch, mute and unmute.
+- The watch’s battery level in the overview, on the watch page and in the status notification.
+- Workout rule: with an activity running, a notification from an app that is not let through stays away; without one it goes through.
 
 Not verified yet: answering a call on the watch, replies to real messenger chats (WhatsApp, Signal, Messages), quiet times over a real night, Android’s summaries and reply suggestions on the watch, behaviour after losing the connection for a long time or after a phone restart, light mode on a device.
 

@@ -53,6 +53,7 @@ Garmin Connect stays installed and keeps doing everything else: activities, slee
 **When**
 - Only while the phone is locked, with exceptions per app.
 - Quiet times with weekdays, also across midnight. Single apps can be let through.
+- During a workout on the watch only selected apps, calls optional.
 - “Mute watch for 1 hour”.
 - At most one buzz every few minutes per chat, with a summary afterwards (“+3 more messages”).
 
@@ -72,6 +73,7 @@ Garmin Connect stays installed and keeps doing everything else: activities, slee
 - Guided setup that takes about two minutes.
 - English and German, light and dark mode.
 - Backup and restore of all settings.
+- The watch’s battery level in the overview and in the status notification.
 
 ## Privacy
 

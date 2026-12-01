@@ -17,7 +17,9 @@ import android.content.Intent
 import io.github.asdoos.wristgate.data.EventLog
 import io.github.asdoos.wristgate.data.Settings
 import io.github.asdoos.wristgate.gncs.WatchNotification
+import io.github.asdoos.wristgate.link.WatchBattery
 import io.github.asdoos.wristgate.link.WatchLink
+import io.github.asdoos.wristgate.link.Workout
 import io.github.asdoos.wristgate.notify.Images
 import io.github.asdoos.wristgate.notify.NotificationListener
 import io.github.asdoos.wristgate.service.WatchService
@@ -86,6 +88,18 @@ object Hub {
         _link.value = status
     }
 
+    private val _battery = MutableStateFlow<WatchBattery?>(null)
+
+    /** The watch's battery while it is connected; null when unknown. */
+    val battery: StateFlow<WatchBattery?> = _battery.asStateFlow()
+
+    /** Returns true if the value changed. */
+    fun setBattery(b: WatchBattery?): Boolean {
+        if (_battery.value == b) return false
+        _battery.value = b
+        return true
+    }
+
     /** Posted while the service was not running yet; handed over in [drainPending]. */
     private val pendingPosts = java.util.concurrent.ConcurrentLinkedQueue<WatchNotification>()
 
@@ -106,6 +120,11 @@ object Hub {
 
     fun remove(id: Int) {
         service?.link?.remove(id)
+    }
+
+    /** Asks the watch whether a workout is running; null if it cannot tell. [done] runs on the link thread. */
+    fun workout(done: (Workout?) -> Unit) {
+        service?.link?.queryWorkout(done) ?: done(null)
     }
 
     fun onWatchAction(n: WatchNotification, action: Int, text: String?) {

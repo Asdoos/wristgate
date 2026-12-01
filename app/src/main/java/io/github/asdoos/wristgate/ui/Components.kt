@@ -53,11 +53,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -69,6 +71,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
+import io.github.asdoos.wristgate.link.WatchBattery
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -426,6 +429,47 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> 
 @Composable
 fun Dot(color: Color, size: Dp = 10.dp) {
     Box(Modifier.size(size).clip(CircleShape).background(color))
+}
+
+/** The watch's battery: a small gauge and the percentage, orange when low, green while charging. */
+@Composable
+fun BatteryLabel(battery: WatchBattery, modifier: Modifier = Modifier) {
+    val (fill, textColor) = when {
+        battery.charging -> C.green to C.greenText
+        battery.low -> C.orange to C.orangeText
+        else -> C.secondary to C.secondary
+    }
+    val text = stringResource(if (battery.charging) R.string.battery_charging else R.string.battery_percent, battery.percent)
+    val a11y = stringResource(if (battery.charging) R.string.battery_a11y_charging else R.string.battery_a11y, battery.percent)
+    val outline = C.secondary
+    Row(
+        modifier.clearAndSetSemantics { contentDescription = a11y },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Canvas(Modifier.size(width = 23.dp, height = 12.dp)) {
+            val stroke = 1.5.dp.toPx()
+            val nub = 2.dp.toPx()
+            val bodyWidth = size.width - nub - 0.5.dp.toPx()
+            drawRoundRect(
+                outline, Offset(stroke / 2, stroke / 2), Size(bodyWidth - stroke, size.height - stroke),
+                CornerRadius(3.dp.toPx()), style = Stroke(stroke),
+            )
+            drawRoundRect(
+                outline, Offset(size.width - nub, size.height * 0.3f), Size(nub, size.height * 0.4f),
+                CornerRadius(1.dp.toPx()),
+            )
+            val inset = stroke + 1.dp.toPx()
+            val level = (bodyWidth - 2 * inset) * battery.percent.coerceIn(0, 100) / 100f
+            if (battery.percent > 0) {
+                drawRoundRect(
+                    fill, Offset(inset, inset), Size(maxOf(level, 1.5.dp.toPx()), size.height - 2 * inset),
+                    CornerRadius(1.5.dp.toPx()),
+                )
+            }
+        }
+        Text(text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+    }
 }
 
 /** A soft info box with an icon, e.g. "Android will warn you …". */

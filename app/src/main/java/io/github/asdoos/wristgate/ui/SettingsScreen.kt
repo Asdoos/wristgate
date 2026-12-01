@@ -83,6 +83,12 @@ fun SettingsScreen(nav: Nav) {
                     leading = { IconTile(Ic.Moon, TileColors.indigo) },
                 )
                 RowDivider(TileInset)
+                NavRow(
+                    stringResource(R.string.common_workout), { nav.push("workout") },
+                    value = stringResource(if (s.workoutFilter) R.string.workout_value_on else R.string.common_off),
+                    leading = { IconTile(Ic.Activity, TileColors.orange) },
+                )
+                RowDivider(TileInset)
                 SwitchRow(
                     stringResource(R.string.set_calls), s.forwardCalls, { s.forwardCalls = it },
                     leading = { IconTile(Ic.Phone, TileColors.green) },
@@ -210,6 +216,8 @@ fun WatchScreen(nav: Nav) {
                 Text(s.watchName ?: stringResource(R.string.watch_none), Modifier.padding(top = 12.dp), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = C.text)
                 val (status, color) = watchStatus(link)
                 Text(status, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = color)
+                val battery by Hub.battery.collectAsState()
+                battery?.takeIf { link.state == WatchLink.State.READY }?.let { BatteryLabel(it, Modifier.padding(top = 6.dp)) }
             }
             if (link.state == WatchLink.State.READY && !link.subscribed) {
                 Column(Modifier.padding(top = 16.dp)) {

@@ -27,6 +27,7 @@ import io.github.asdoos.wristgate.Hub
 import io.github.asdoos.wristgate.LinkStatus
 import io.github.asdoos.wristgate.R
 import io.github.asdoos.wristgate.gncs.WatchNotification
+import io.github.asdoos.wristgate.link.WatchBattery
 import io.github.asdoos.wristgate.link.WatchLink
 import io.github.asdoos.wristgate.notify.Images
 import io.github.asdoos.wristgate.ui.MainActivity
@@ -66,6 +67,10 @@ class WatchService : Service() {
             override fun picture(id: Int, width: Int, maxBytes: Int, quality: Int, jpeg: Boolean): ByteArray? =
                 Hub.images.get(id)?.let { Images.encode(it, width, maxBytes, quality, jpeg) }
 
+            override fun onBattery(battery: WatchBattery?) {
+                if (Hub.setBattery(battery)) nm.notify(NOTIFICATION_ID, buildNotification(Hub.link.value))
+            }
+
             override fun log(msg: String) = Hub.log.link(msg)
         })
         registerReceiver(btReceiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
@@ -94,6 +99,7 @@ class WatchService : Service() {
     override fun onDestroy() {
         Hub.service = null
         unregisterReceiver(btReceiver)
+        Hub.setBattery(null)
         link.stop()
         Hub.setLink(LinkStatus())
         super.onDestroy()
@@ -111,9 +117,14 @@ class WatchService : Service() {
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
         )
+        val name = s.watchName ?: getString(R.string.app_name)
+        val battery = Hub.battery.value.takeIf { s.state == WatchLink.State.READY }
+        val title = if (battery == null) name else getString(
+            if (battery.charging) R.string.status_title_charging else R.string.status_title_battery, name, battery.percent,
+        )
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_watch)
-            .setContentTitle(s.watchName ?: getString(R.string.app_name))
+            .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)

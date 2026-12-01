@@ -28,6 +28,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import android.util.Log
 import io.github.asdoos.wristgate.gncs.GncsServer
 import io.github.asdoos.wristgate.gncs.Transfers
@@ -53,6 +54,9 @@ class WatchLink(context: Context, private val listener: Listener) {
 
         /** Encoded picture of watch notification [id] for a MediaRequest, or null. */
         fun picture(id: Int, width: Int, maxBytes: Int, quality: Int, jpeg: Boolean): ByteArray?
+
+        /** The watch reported its battery; null when the session ends. */
+        fun onBattery(battery: WatchBattery?)
         fun log(msg: String)
     }
 
@@ -97,6 +101,26 @@ class WatchLink(context: Context, private val listener: Listener) {
         opDone()
     }
     private val reconnect = Runnable { if (address != null && gatt == null) openGatt() }
+    private var batteryLogged = false
+
+    /** Last workout state the watch reported, and when (elapsed realtime). */
+    private var workout: Workout? = null
+    private var workoutAt = 0L
+    private var workoutAsked = false
+    private var workoutLogged = false
+    private val workoutWaiters = ArrayList<(Workout?) -> Unit>()
+    private val workoutTimeout = Runnable {
+        if (!workoutLogged) log("Watch does not say whether a workout is running")
+        workoutLogged = true
+        finishWorkoutQuery(null)
+    }
+    private val batteryPoll = object : Runnable {
+        override fun run() {
+            if (!ready) return
+            requestBattery()
+            h.postDelayed(this, BATTERY_POLL_MS)
+        }
+    }
     private val watchdog = Runnable {
         if (gatt != null && !ready) {
             log("Registration with the watch is stuck, trying again")
@@ -182,6 +206,29 @@ class WatchLink(context: Context, private val listener: Listener) {
         }
     }
 
+    /**
+     * Asks the watch whether a workout is running. [done] runs on the link thread, usually within
+     * half a second, with null if the watch is not connected or does not answer in time. Answers
+     * younger than [WORKOUT_FRESH_MS] are reused, so a burst of messages asks only once.
+     */
+    fun queryWorkout(done: (Workout?) -> Unit) {
+        h.post {
+            val known = workout
+            when {
+                !ready -> done(null)
+                known != null && SystemClock.elapsedRealtime() - workoutAt < WORKOUT_FRESH_MS -> done(known)
+                else -> {
+                    workoutWaiters += done
+                    if (!workoutAsked) {
+                        workoutAsked = true
+                        requestWorkout()
+                        h.postDelayed(workoutTimeout, WORKOUT_TIMEOUT_MS)
+                    }
+                }
+            }
+        }
+    }
+
     // ---- GATT ---------------------------------------------------------------------------------------
 
     private fun openGatt() {
@@ -235,8 +282,14 @@ class WatchLink(context: Context, private val listener: Listener) {
         ops.clear()
         opBusy = false
         h.removeCallbacks(opTimeout)
+        h.removeCallbacks(batteryPoll)
+        batteryLogged = false
+        workout = null
+        workoutLogged = false
+        finishWorkoutQuery(null)
         cobs.reset()
         gncs.reset()
+        listener.onBattery(null)
     }
 
     private val callback = object : BluetoothGattCallback() {
@@ -427,6 +480,8 @@ class WatchLink(context: Context, private val listener: Listener) {
                 h.removeCallbacks(watchdog)
                 log("Registered with the watch (${watchName ?: "Garmin"})")
                 setState(State.READY)
+                h.removeCallbacks(batteryPoll)
+                h.post(batteryPoll)
             }
             Gfdi.CURRENT_TIME_REQUEST -> sendGfdi(Gfdi.status(m.type, Gfdi.UNSUPPORTED))
             Gfdi.AUTH_NEGOTIATION -> {
@@ -448,7 +503,9 @@ class WatchLink(context: Context, private val listener: Listener) {
                     Gfdi.Writer(Gfdi.RESPONSE).u16(m.type).u8(Gfdi.ACK)
                         .u16(requestId).u32(offset).u8(0).u8(0).build()
                 )
-                if (m.type == Gfdi.PROTOBUF_REQUEST && offset == 0 && total == length) onProtobufRequest(requestId, payload)
+                if (offset == 0 && total == length) {
+                    if (m.type == Gfdi.PROTOBUF_REQUEST) onProtobufRequest(requestId, payload) else onProtobufResponse(payload)
+                }
             }
             Gfdi.NOTIFICATION_SUBSCRIPTION -> {
                 val enable = m.u8() == 1
@@ -469,13 +526,18 @@ class WatchLink(context: Context, private val listener: Listener) {
                 Log.d(TAG, "← watch: NOTIFICATION_CONTROL (${m.remaining()} bytes)")
                 gncs.onControl(m)
             }
-            Gfdi.BATTERY_STATUS, Gfdi.SYSTEM_EVENT -> sendGfdi(Gfdi.status(m.type, Gfdi.ACK))
+            Gfdi.BATTERY_STATUS -> {
+                Log.d(TAG, "← watch: BATTERY_STATUS ${Gfdi.hex(m.bytes(m.remaining()))}")
+                sendGfdi(Gfdi.status(m.type, Gfdi.ACK))
+            }
+            Gfdi.SYSTEM_EVENT -> sendGfdi(Gfdi.status(m.type, Gfdi.ACK))
             Gfdi.RESPONSE -> {
                 val orig = m.u16()
                 val st = m.u8()
                 when (orig) {
                     Gfdi.NOTIFICATION_DATA -> gncs.onDataStatus(st, if (m.remaining() > 0) m.u8() else -1)
                     Gfdi.PROTOBUF_RESPONSE -> if (m.remaining() >= 6) onProtobufStatus(m.u16(), m.i32(), st)
+                    Gfdi.PROTOBUF_REQUEST -> if (st != Gfdi.ACK) Log.d(TAG, "Watch refuses protobuf request (status $st)")
                 }
             }
             else -> sendGfdi(Gfdi.status(m.type, Gfdi.UNSUPPORTED))
@@ -513,7 +575,84 @@ class WatchLink(context: Context, private val listener: Listener) {
         with(Gfdi) {
             top.bytes(SMART_GNCS)?.let { pbFields(it).bytes(GNCS_MEDIA_REQUEST) }?.let { onMediaRequest(requestId, it) }
             top.bytes(SMART_DATA_TRANSFER)?.let { pbFields(it).bytes(DT_DOWNLOAD_REQUEST) }?.let { onDownloadRequest(requestId, it) }
+            top.bytes(SMART_DEVICE_STATUS)?.let(::onDeviceStatus)
         }
+    }
+
+    /** Answers from the watch to our own protobuf requests. */
+    private fun onProtobufResponse(smart: ByteArray) {
+        val top = try {
+            Gfdi.pbFields(smart)
+        } catch (e: RuntimeException) {
+            return
+        }
+        with(Gfdi) { top.bytes(SMART_DEVICE_STATUS)?.let(::onDeviceStatus) }
+    }
+
+    // ---- protobuf services: battery -----------------------------------------------------------------------
+
+    private fun requestBattery() {
+        val smart = Gfdi.Pb().msg(SMART_DEVICE_STATUS, Gfdi.Pb().msg(DS_BATTERY_REQUEST, Gfdi.Pb())).build()
+        sendGfdi(
+            Gfdi.Writer(Gfdi.PROTOBUF_REQUEST).u16(protobufId++).u32(0).u32(smart.size).u32(smart.size)
+                .bytes(smart).build()
+        )
+    }
+
+    private fun onDeviceStatus(service: ByteArray): Unit = with(Gfdi) {
+        val f = try {
+            pbFields(service)
+        } catch (e: RuntimeException) {
+            return
+        }
+        f.bytes(DS_BATTERY_RESPONSE)?.let { response ->
+            Log.d(TAG, "← watch: battery ${hex(response)}")
+            val battery = try {
+                WatchBattery.fromStatusResponse(response)
+            } catch (e: RuntimeException) {
+                null
+            }
+            if (battery == null) {
+                if (!batteryLogged) log("Watch does not report its battery")
+            } else {
+                if (!batteryLogged) log("Watch battery: ${battery.percent} %")
+                listener.onBattery(battery)
+            }
+            batteryLogged = true
+        }
+        // the watch says its battery state changed (e.g. charger plugged in): ask for the new level
+        if (f.any { it.field == DS_BATTERY_CHANGED }) requestBattery()
+        f.bytes(DS_ACTIVITY_RESPONSE)?.let { response ->
+            val w = try {
+                Workout.fromStatusResponse(response)
+            } catch (e: RuntimeException) {
+                null
+            }
+            Log.d(TAG, "← watch: workout ${hex(response)} → $w")
+            finishWorkoutQuery(w)
+        }
+    }
+
+    // ---- protobuf services: workout -----------------------------------------------------------------------
+
+    private fun requestWorkout() {
+        val smart = Gfdi.Pb().msg(SMART_DEVICE_STATUS, Gfdi.Pb().msg(DS_ACTIVITY_REQUEST, Gfdi.Pb())).build()
+        sendGfdi(
+            Gfdi.Writer(Gfdi.PROTOBUF_REQUEST).u16(protobufId++).u32(0).u32(smart.size).u32(smart.size)
+                .bytes(smart).build()
+        )
+    }
+
+    private fun finishWorkoutQuery(w: Workout?) {
+        h.removeCallbacks(workoutTimeout)
+        workoutAsked = false
+        if (w != null) {
+            workout = w
+            workoutAt = SystemClock.elapsedRealtime()
+        }
+        val waiting = workoutWaiters.toList()
+        workoutWaiters.clear()
+        waiting.forEach { it(w) }
     }
 
     /** Short connection interval for the duration of a transfer; back to balanced shortly after. */
@@ -694,7 +833,13 @@ class WatchLink(context: Context, private val listener: Listener) {
 
         // protobuf field numbers (Gadgetbridge's gdi_smart / gdi_gncs / gdi_data_transfer protos)
         private const val SMART_DATA_TRANSFER = 7
+        private const val SMART_DEVICE_STATUS = 8
         private const val SMART_GNCS = 49
+        private const val DS_BATTERY_CHANGED = 1
+        private const val DS_BATTERY_REQUEST = 2
+        private const val DS_BATTERY_RESPONSE = 3
+        private const val DS_ACTIVITY_REQUEST = 4
+        private const val DS_ACTIVITY_RESPONSE = 5
         private const val GNCS_MEDIA_REQUEST = 1
         private const val GNCS_MEDIA_RESPONSE = 2
         private const val DT_DOWNLOAD_REQUEST = 1
@@ -739,6 +884,9 @@ class WatchLink(context: Context, private val listener: Listener) {
         private const val RETRY_DELAY_MS = 5_000L
         private const val RECONNECT_DELAY_MS = 2_000L
         private const val LONG_RETRY_MS = 60_000L
+        private const val BATTERY_POLL_MS = 15 * 60_000L
+        const val WORKOUT_FRESH_MS = 15_000L
+        private const val WORKOUT_TIMEOUT_MS = 2_000L
         private const val MAX_PENDING = 20
         private const val PENDING_MAX_AGE_MS = 5 * 60_000L
 

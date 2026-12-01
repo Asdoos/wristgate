@@ -202,6 +202,7 @@ private fun fixLabel(fix: Fix, app: String): String = when (fix) {
     is Fix.EnableApp -> stringResource(R.string.fix_enable_app, app)
     is Fix.SendWhenUnlocked -> stringResource(R.string.fix_in_use, app)
     is Fix.BypassQuiet -> stringResource(R.string.fix_quiet, app)
+    is Fix.BypassWorkout -> stringResource(R.string.fix_workout, app)
     is Fix.EnableChannel -> stringResource(R.string.fix_channel)
     is Fix.SelectChat -> stringResource(if (fix.selected) R.string.fix_select_chat else R.string.fix_allow_chat, fix.chat)
 }
@@ -213,6 +214,7 @@ private fun isApplied(fix: Fix): Boolean {
         is Fix.EnableApp -> rule.enabled
         is Fix.SendWhenUnlocked -> rule.sendWhenUnlocked || !s.onlyWhenLocked
         is Fix.BypassQuiet -> rule.bypassQuiet
+        is Fix.BypassWorkout -> rule.bypassWorkout || !s.workoutFilter
         is Fix.EnableChannel -> fix.channelId !in rule.mutedChannels
         is Fix.SelectChat -> rule.chatSelected(fix.chat) == fix.selected
     }
@@ -224,6 +226,7 @@ private fun apply(fix: Fix) {
         is Fix.EnableApp -> s.setAppEnabled(fix.pkg, true)
         is Fix.SendWhenUnlocked -> s.setSendWhenUnlocked(fix.pkg, true)
         is Fix.BypassQuiet -> s.setBypassQuiet(fix.pkg, true)
+        is Fix.BypassWorkout -> s.setBypassWorkout(fix.pkg, true)
         is Fix.EnableChannel -> s.setChannelEnabled(fix.pkg, fix.channelId, true)
         is Fix.SelectChat -> s.setChatSelected(fix.pkg, fix.chat, fix.selected)
     }

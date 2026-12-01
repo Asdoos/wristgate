@@ -143,6 +143,51 @@ fun SchedulesScreen(nav: Nav) {
     }
 }
 
+// ---- during workouts ------------------------------------------------------------------------------------------
+
+@Composable
+fun WorkoutScreen(nav: Nav) {
+    val s = Hub.settings
+    val version by s.version.collectAsState()
+    val seen by s.apps.collectAsState()
+    val apps = remember(version, seen) { seen.filter { s.isAppEnabled(it.pkg) }.sortedBy { it.label.lowercase() } }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+        item {
+            BackLink(nav.backLabel) { nav.pop() }
+            LargeTitle(stringResource(R.string.common_workout))
+            GroupCard {
+                SwitchRow(
+                    stringResource(R.string.workout_filter), s.workoutFilter, { s.workoutFilter = it },
+                    subtitle = stringResource(R.string.workout_filter_sub),
+                )
+                if (s.workoutFilter) {
+                    RowDivider()
+                    SwitchRow(stringResource(R.string.workout_calls), s.workoutAllowsCalls, { s.workoutAllowsCalls = it })
+                }
+            }
+            Footnote(stringResource(R.string.workout_hint))
+        }
+        if (s.workoutFilter) {
+            item {
+                SectionHeader(stringResource(R.string.workout_apps))
+                GroupCard {
+                    if (apps.isEmpty()) {
+                        Text(stringResource(R.string.workout_no_apps), Modifier.padding(16.dp), fontSize = 15.sp, color = C.secondary)
+                    }
+                    apps.forEachIndexed { i, app ->
+                        if (i > 0) RowDivider(AppInset)
+                        SwitchRow(
+                            app.label, s.appRule(app.pkg).bypassWorkout, { s.setBypassWorkout(app.pkg, it) },
+                            leading = { AppIcon(app.pkg, app.label) },
+                        )
+                    }
+                }
+                Footnote(stringResource(R.string.workout_apps_hint))
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScheduleEditScreen(nav: Nav, id: String) {
