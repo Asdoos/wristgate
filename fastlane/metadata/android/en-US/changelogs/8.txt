@@ -1,0 +1,1 @@
+Watch battery in the app and in the status notification. New rule for workouts: while the watch records an activity, only the apps you choose get through, calls optionally too.

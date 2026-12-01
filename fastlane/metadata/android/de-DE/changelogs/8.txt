@@ -1,0 +1,1 @@
+Uhr-Akku in der App und in der Statusmeldung. Neue Regel fürs Training: Während die Uhr eine Aktivität aufzeichnet, kommen nur ausgewählte Apps durch, Anrufe auf Wunsch auch.
