@@ -72,6 +72,7 @@ Garmin Connect stays installed and keeps doing everything else: activities, slee
 - Guided setup that takes about two minutes.
 - English and German, light and dark mode.
 - Backup and restore of all settings.
+- The watch’s battery level in the overview and in the status notification.
 
 ## Privacy
 

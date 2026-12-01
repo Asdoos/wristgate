@@ -5,6 +5,12 @@
     <string name="status_gc_holds">Verbunden · Garmin Connect hält die Benachrichtigungen</string>
     <string name="status_connecting">Verbinde mit der Uhr …</string>
     <string name="status_waiting">Warte auf die Uhr</string>
+    <string name="status_title_battery">%1$s · Akku %2$d %%</string>
+    <string name="status_title_charging">%1$s · lädt, %2$d %%</string>
+    <string name="battery_percent">%1$d %%</string>
+    <string name="battery_charging">%1$d %% · lädt</string>
+    <string name="battery_a11y">Uhr-Akku %1$d Prozent</string>
+    <string name="battery_a11y_charging">Uhr-Akku %1$d Prozent, lädt</string>
     <string name="common_back">Zurück</string>
     <string name="common_done">Erledigt</string>
     <string name="common_next">Weiter</string>

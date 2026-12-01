@@ -17,6 +17,7 @@ import android.content.Intent
 import io.github.asdoos.wristgate.data.EventLog
 import io.github.asdoos.wristgate.data.Settings
 import io.github.asdoos.wristgate.gncs.WatchNotification
+import io.github.asdoos.wristgate.link.WatchBattery
 import io.github.asdoos.wristgate.link.WatchLink
 import io.github.asdoos.wristgate.notify.Images
 import io.github.asdoos.wristgate.notify.NotificationListener
@@ -84,6 +85,18 @@ object Hub {
 
     fun setLink(status: LinkStatus) {
         _link.value = status
+    }
+
+    private val _battery = MutableStateFlow<WatchBattery?>(null)
+
+    /** The watch's battery while it is connected; null when unknown. */
+    val battery: StateFlow<WatchBattery?> = _battery.asStateFlow()
+
+    /** Returns true if the value changed. */
+    fun setBattery(b: WatchBattery?): Boolean {
+        if (_battery.value == b) return false
+        _battery.value = b
+        return true
     }
 
     /** Posted while the service was not running yet; handed over in [drainPending]. */

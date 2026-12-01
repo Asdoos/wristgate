@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.asdoos.wristgate.Hub
 import io.github.asdoos.wristgate.data.Outcome
+import io.github.asdoos.wristgate.link.WatchBattery
 import io.github.asdoos.wristgate.link.WatchLink
 import io.github.asdoos.wristgate.rules.Schedule
 import kotlinx.coroutines.delay
@@ -72,6 +73,7 @@ fun HomeScreen(nav: Nav) {
     val ctx = LocalContext.current
     val s = Hub.settings
     val link by Hub.link.collectAsState()
+    val battery by Hub.battery.collectAsState()
     val entries by Hub.log.entries.collectAsState()
     val version by s.version.collectAsState()
     val schedules by s.schedules.collectAsState()
@@ -110,6 +112,7 @@ fun HomeScreen(nav: Nav) {
             WatchCard(
                 health = health,
                 name = link.watchName ?: s.watchName ?: stringResource(R.string.home_your_watch),
+                battery = battery.takeIf { link.state == WatchLink.State.READY },
                 infoLine = infoLine(s.mutedUntil.also { version }, now, schedules, s.onlyWhenLocked),
                 muted = s.isMuted(now),
                 onFix = {
@@ -175,6 +178,7 @@ private fun infoLine(mutedUntil: Long, now: Long, schedules: List<Schedule>, onl
 private fun WatchCard(
     health: Health,
     name: String,
+    battery: WatchBattery?,
     infoLine: Pair<ImageVector, String>?,
     muted: Boolean,
     onFix: () -> Unit,
@@ -213,6 +217,7 @@ private fun WatchCard(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Dot(dot)
                         Text(status, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = statusColor)
+                        if (battery != null) BatteryLabel(battery, Modifier.padding(start = 6.dp))
                     }
                     if (detail != null) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
