@@ -28,6 +28,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import android.util.Log
 import io.github.asdoos.wristgate.gncs.GncsServer
 import io.github.asdoos.wristgate.gncs.Transfers
@@ -101,6 +102,18 @@ class WatchLink(context: Context, private val listener: Listener) {
     }
     private val reconnect = Runnable { if (address != null && gatt == null) openGatt() }
     private var batteryLogged = false
+
+    /** Last workout state the watch reported, and when (elapsed realtime). */
+    private var workout: Workout? = null
+    private var workoutAt = 0L
+    private var workoutAsked = false
+    private var workoutLogged = false
+    private val workoutWaiters = ArrayList<(Workout?) -> Unit>()
+    private val workoutTimeout = Runnable {
+        if (!workoutLogged) log("Watch does not say whether a workout is running")
+        workoutLogged = true
+        finishWorkoutQuery(null)
+    }
     private val batteryPoll = object : Runnable {
         override fun run() {
             if (!ready) return
@@ -193,6 +206,29 @@ class WatchLink(context: Context, private val listener: Listener) {
         }
     }
 
+    /**
+     * Asks the watch whether a workout is running. [done] runs on the link thread, usually within
+     * half a second, with null if the watch is not connected or does not answer in time. Answers
+     * younger than [WORKOUT_FRESH_MS] are reused, so a burst of messages asks only once.
+     */
+    fun queryWorkout(done: (Workout?) -> Unit) {
+        h.post {
+            val known = workout
+            when {
+                !ready -> done(null)
+                known != null && SystemClock.elapsedRealtime() - workoutAt < WORKOUT_FRESH_MS -> done(known)
+                else -> {
+                    workoutWaiters += done
+                    if (!workoutAsked) {
+                        workoutAsked = true
+                        requestWorkout()
+                        h.postDelayed(workoutTimeout, WORKOUT_TIMEOUT_MS)
+                    }
+                }
+            }
+        }
+    }
+
     // ---- GATT ---------------------------------------------------------------------------------------
 
     private fun openGatt() {
@@ -248,6 +284,9 @@ class WatchLink(context: Context, private val listener: Listener) {
         h.removeCallbacks(opTimeout)
         h.removeCallbacks(batteryPoll)
         batteryLogged = false
+        workout = null
+        workoutLogged = false
+        finishWorkoutQuery(null)
         cobs.reset()
         gncs.reset()
         listener.onBattery(null)
@@ -583,6 +622,37 @@ class WatchLink(context: Context, private val listener: Listener) {
         }
         // the watch says its battery state changed (e.g. charger plugged in): ask for the new level
         if (f.any { it.field == DS_BATTERY_CHANGED }) requestBattery()
+        f.bytes(DS_ACTIVITY_RESPONSE)?.let { response ->
+            val w = try {
+                Workout.fromStatusResponse(response)
+            } catch (e: RuntimeException) {
+                null
+            }
+            Log.d(TAG, "← watch: workout ${hex(response)} → $w")
+            finishWorkoutQuery(w)
+        }
+    }
+
+    // ---- protobuf services: workout -----------------------------------------------------------------------
+
+    private fun requestWorkout() {
+        val smart = Gfdi.Pb().msg(SMART_DEVICE_STATUS, Gfdi.Pb().msg(DS_ACTIVITY_REQUEST, Gfdi.Pb())).build()
+        sendGfdi(
+            Gfdi.Writer(Gfdi.PROTOBUF_REQUEST).u16(protobufId++).u32(0).u32(smart.size).u32(smart.size)
+                .bytes(smart).build()
+        )
+    }
+
+    private fun finishWorkoutQuery(w: Workout?) {
+        h.removeCallbacks(workoutTimeout)
+        workoutAsked = false
+        if (w != null) {
+            workout = w
+            workoutAt = SystemClock.elapsedRealtime()
+        }
+        val waiting = workoutWaiters.toList()
+        workoutWaiters.clear()
+        waiting.forEach { it(w) }
     }
 
     /** Short connection interval for the duration of a transfer; back to balanced shortly after. */
@@ -768,6 +838,8 @@ class WatchLink(context: Context, private val listener: Listener) {
         private const val DS_BATTERY_CHANGED = 1
         private const val DS_BATTERY_REQUEST = 2
         private const val DS_BATTERY_RESPONSE = 3
+        private const val DS_ACTIVITY_REQUEST = 4
+        private const val DS_ACTIVITY_RESPONSE = 5
         private const val GNCS_MEDIA_REQUEST = 1
         private const val GNCS_MEDIA_RESPONSE = 2
         private const val DT_DOWNLOAD_REQUEST = 1
@@ -813,6 +885,8 @@ class WatchLink(context: Context, private val listener: Listener) {
         private const val RECONNECT_DELAY_MS = 2_000L
         private const val LONG_RETRY_MS = 60_000L
         private const val BATTERY_POLL_MS = 15 * 60_000L
+        const val WORKOUT_FRESH_MS = 15_000L
+        private const val WORKOUT_TIMEOUT_MS = 2_000L
         private const val MAX_PENDING = 20
         private const val PENDING_MAX_AGE_MS = 5 * 60_000L
 

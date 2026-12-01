@@ -40,6 +40,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /** A notification channel of another app, for the per-app settings. */
 data class ChannelInfo(val id: String, val name: String, val group: String?, val blockedOnPhone: Boolean)
@@ -54,6 +55,9 @@ class NotificationListener : NotificationListenerService() {
 
     /** Watch id → the notification it came from, for its reply and button actions. */
     private val sources = ConcurrentHashMap<Int, ParsedNotification>()
+    /** Notification key → number of the latest post whose decision is still open. */
+    private val deciding = ConcurrentHashMap<String, Long>()
+    private val decisions = AtomicLong()
     private val duplicates = DuplicateFilter()
     private val pauses = PauseTracker()
     private val timer = Handler(Looper.getMainLooper())
@@ -99,6 +103,7 @@ class NotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        deciding.remove(sbn.key)
         lastContent.remove(sbn.key)
         if (pauses.cancelForNotification(sbn.key) > 0) {
             val label = NotificationParser.appLabel(this, sbn.packageName)
@@ -171,9 +176,39 @@ class NotificationListener : NotificationListenerService() {
         getSystemService(PowerManager::class.java).isInteractive &&
             !getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
+    /**
+     * Decides with the rules. Only if a running workout would change the outcome, the watch is
+     * asked first (about a fifth of a second); [then] runs on the main thread either way. If the
+     * watch cannot tell, the notification is treated as outside a workout.
+     */
+    private fun decide(p: ParsedNotification, cfg: RuleConfig, then: (Decision) -> Unit) {
+        val inUse = phoneInUse()
+        val now = LocalDateTime.now()
+        val idle = Rules.decide(p, cfg, inUse, now, inWorkout = false)
+        val busy = Rules.decide(p, cfg, inUse, now, inWorkout = true)
+        if (idle == busy) {
+            then(idle)
+            return
+        }
+        Hub.workout { w ->
+            Log.d(TAG, "Workout on the watch: $w (${p.pkg})")
+            timer.post { then(if (w?.active == true) busy else idle) }
+        }
+    }
+
     private fun handlePosted(p: ParsedNotification) {
         val cfg = Hub.settings.ruleConfig()
-        val decision = Rules.decide(p, cfg, phoneInUse(), LocalDateTime.now())
+        // a notification may be updated or removed while the watch is being asked: only the latest counts
+        val token = decisions.incrementAndGet()
+        deciding[p.key] = token
+        decide(p, cfg) { decision ->
+            if (deciding[p.key] != token) return@decide
+            deciding.remove(p.key)
+            act(p, cfg, decision)
+        }
+    }
+
+    private fun act(p: ParsedNotification, cfg: RuleConfig, decision: Decision) {
         if (p.category == Notification.CATEGORY_CALL) {
             Log.d(
                 TAG,
@@ -268,17 +303,18 @@ class NotificationListener : NotificationListenerService() {
         val hold = pauses.flush(key, System.currentTimeMillis()) ?: return
         val p = hold.latest
         val cfg = Hub.settings.ruleConfig()
-        val decision = Rules.decide(p, cfg, phoneInUse(), LocalDateTime.now())
-        if (decision != Decision.Send) {
-            val why = (decision as? Decision.Drop)?.reason ?: "no longer current"
-            Hub.log.add(p.pkg, p.appLabel, p.title, Outcome.DROPPED, "summary dropped: $why")
-            return
+        decide(p, cfg) { decision ->
+            if (decision != Decision.Send) {
+                val why = (decision as? Decision.Drop)?.reason ?: "no longer current"
+                Hub.log.add(p.pkg, p.appLabel, p.title, Outcome.DROPPED, "summary dropped: $why")
+                return@decide
+            }
+            val n = Forwarder.summary(
+                p, nextId.incrementAndGet(), hold.count, cfg.appNameInTitle, defaultSms,
+                Hub.settings.aiSummaries, Hub.settings.aiSmartReplies, watchTexts,
+            )
+            deliver(p, n, ids[p.key], "summary after pause (+${hold.count})")
         }
-        val n = Forwarder.summary(
-            p, nextId.incrementAndGet(), hold.count, cfg.appNameInTitle, defaultSms,
-            Hub.settings.aiSummaries, Hub.settings.aiSmartReplies, watchTexts,
-        )
-        deliver(p, n, ids[p.key], "summary after pause (+${hold.count})")
     }
 
     private fun pauseKey(p: ParsedNotification): String =

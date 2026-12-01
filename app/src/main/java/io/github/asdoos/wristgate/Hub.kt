@@ -19,6 +19,7 @@ import io.github.asdoos.wristgate.data.Settings
 import io.github.asdoos.wristgate.gncs.WatchNotification
 import io.github.asdoos.wristgate.link.WatchBattery
 import io.github.asdoos.wristgate.link.WatchLink
+import io.github.asdoos.wristgate.link.Workout
 import io.github.asdoos.wristgate.notify.Images
 import io.github.asdoos.wristgate.notify.NotificationListener
 import io.github.asdoos.wristgate.service.WatchService
@@ -119,6 +120,11 @@ object Hub {
 
     fun remove(id: Int) {
         service?.link?.remove(id)
+    }
+
+    /** Asks the watch whether a workout is running; null if it cannot tell. [done] runs on the link thread. */
+    fun workout(done: (Workout?) -> Unit) {
+        service?.link?.queryWorkout(done) ?: done(null)
     }
 
     fun onWatchAction(n: WatchNotification, action: Int, text: String?) {

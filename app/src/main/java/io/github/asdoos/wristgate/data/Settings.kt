@@ -84,6 +84,16 @@ class Settings(context: Context) {
         get() = p.getBoolean(KEY_ONLY_LOCKED, true)
         set(v) = edit { putBoolean(KEY_ONLY_LOCKED, v) }
 
+    /** During a workout on the watch only apps that are let through get there. */
+    var workoutFilter: Boolean
+        get() = p.getBoolean(KEY_WORKOUT_FILTER, false)
+        set(v) = edit { putBoolean(KEY_WORKOUT_FILTER, v) }
+
+    /** Calls still ring on the watch during a workout. */
+    var workoutAllowsCalls: Boolean
+        get() = p.getBoolean(KEY_WORKOUT_CALLS, true)
+        set(v) = edit { putBoolean(KEY_WORKOUT_CALLS, v) }
+
     var dedupe: Boolean
         get() = p.getBoolean(KEY_DEDUPE, true)
         set(v) = edit { putBoolean(KEY_DEDUPE, v) }
@@ -143,11 +153,15 @@ class Settings(context: Context) {
     /** Seen apps that come through during quiet hours. */
     fun appsBypassingQuiet(): List<SeenApp> = _apps.value.filter { appRule(it.pkg).bypassQuiet }.sortedBy { it.label.lowercase() }
 
+    /** Seen apps that come through during a workout. */
+    fun appsBypassingWorkout(): List<SeenApp> = _apps.value.filter { appRule(it.pkg).bypassWorkout }.sortedBy { it.label.lowercase() }
+
     fun appRule(pkg: String) = AppRule(
         enabled = isAppEnabled(pkg),
         mutedChannels = mutedChannels(pkg),
         sendWhenUnlocked = p.getBoolean(KEY_APP_PREFIX + pkg + SUFFIX_UNLOCKED, false),
         bypassQuiet = p.getBoolean(KEY_APP_PREFIX + pkg + SUFFIX_QUIET, false),
+        bypassWorkout = p.getBoolean(KEY_APP_PREFIX + pkg + SUFFIX_WORKOUT, false),
         pauseMinutes = p.getInt(KEY_APP_PREFIX + pkg + SUFFIX_PAUSE, 0),
         chatMode = try {
             ChatMode.valueOf(p.getString(KEY_APP_PREFIX + pkg + SUFFIX_CHAT_MODE, null) ?: "ALL")
@@ -210,6 +224,8 @@ class Settings(context: Context) {
 
     fun setBypassQuiet(pkg: String, v: Boolean) = edit { putBoolean(KEY_APP_PREFIX + pkg + SUFFIX_QUIET, v) }
 
+    fun setBypassWorkout(pkg: String, v: Boolean) = edit { putBoolean(KEY_APP_PREFIX + pkg + SUFFIX_WORKOUT, v) }
+
     /** Snapshot for the rule engine. */
     fun ruleConfig() = RuleConfig(
         forwardCalls = forwardCalls,
@@ -223,6 +239,8 @@ class Settings(context: Context) {
         mutedUntil = mutedUntil.takeIf { isMuted() }?.let {
             java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY).format(java.util.Date(it))
         },
+        workoutFilter = workoutFilter,
+        workoutAllowsCalls = workoutAllowsCalls,
     )
 
     // ---- quiet hours --------------------------------------------------------------------------------
@@ -333,6 +351,8 @@ class Settings(context: Context) {
         const val KEY_NEW_APPS_ENABLED = "new_apps_enabled"
         const val KEY_ONLY_LOCKED = "only_locked"
         const val KEY_DEDUPE = "dedupe"
+        const val KEY_WORKOUT_FILTER = "workout_filter"
+        const val KEY_WORKOUT_CALLS = "workout_calls"
         const val KEY_DEDUPE_MINUTES = "dedupe_minutes"
         const val KEY_APP_NAME_TITLE = "app_name_title"
         const val KEY_SEND_PHOTOS = "send_photos"
@@ -345,6 +365,7 @@ class Settings(context: Context) {
         const val SUFFIX_CHANNELS_OFF = ".channels_off"
         const val SUFFIX_UNLOCKED = ".unlocked"
         const val SUFFIX_QUIET = ".quiet"
+        const val SUFFIX_WORKOUT = ".workout"
         const val SUFFIX_PAUSE = ".pause"
         const val SUFFIX_CHAT_MODE = ".chat_mode"
         const val SUFFIX_CHATS = ".chats"

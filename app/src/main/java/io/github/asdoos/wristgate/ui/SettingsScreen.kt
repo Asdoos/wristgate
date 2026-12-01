@@ -83,6 +83,12 @@ fun SettingsScreen(nav: Nav) {
                     leading = { IconTile(Ic.Moon, TileColors.indigo) },
                 )
                 RowDivider(TileInset)
+                NavRow(
+                    stringResource(R.string.common_workout), { nav.push("workout") },
+                    value = stringResource(if (s.workoutFilter) R.string.workout_value_on else R.string.common_off),
+                    leading = { IconTile(Ic.Activity, TileColors.orange) },
+                )
+                RowDivider(TileInset)
                 SwitchRow(
                     stringResource(R.string.set_calls), s.forwardCalls, { s.forwardCalls = it },
                     leading = { IconTile(Ic.Phone, TileColors.green) },

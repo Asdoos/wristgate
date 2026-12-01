@@ -13,6 +13,7 @@ package io.github.asdoos.wristgate.data
 
 import androidx.annotation.StringRes
 import io.github.asdoos.wristgate.R
+import io.github.asdoos.wristgate.rules.Rules
 
 /**
  * Turns the decision log's technical reasons into words for people: a short status for the list,
@@ -38,6 +39,7 @@ object Explain {
         data class EnableApp(override val pkg: String) : Fix
         data class SendWhenUnlocked(override val pkg: String) : Fix
         data class BypassQuiet(override val pkg: String) : Fix
+        data class BypassWorkout(override val pkg: String) : Fix
         data class EnableChannel(override val pkg: String, val channelId: String) : Fix
         data class SelectChat(override val pkg: String, val chat: String, val selected: Boolean) : Fix
     }
@@ -118,6 +120,10 @@ object Explain {
             )
             reason == "duplicate" -> Explanation(Kind.KEPT, kept(res(R.string.ex_duplicate)), res(R.string.ex_duplicate_why))
             reason == "calls are off" -> Explanation(Kind.KEPT, kept(res(R.string.ex_calls_off)), res(R.string.ex_calls_off_why))
+            reason == Rules.WORKOUT -> Explanation(
+                Kind.KEPT, kept(res(R.string.ex_workout)), res(R.string.ex_workout_why, app), Fix.BypassWorkout(pkg),
+            )
+            reason == Rules.WORKOUT_CALLS -> Explanation(Kind.KEPT, kept(res(R.string.ex_workout)), res(R.string.ex_workout_calls_why))
             classified != null -> {
                 val category = classified.groupValues[1]
                 val what: Text = CATEGORIES[category]?.let { res(it) } ?: Text.Raw(category)

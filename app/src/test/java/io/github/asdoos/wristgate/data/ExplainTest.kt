@@ -12,6 +12,7 @@
 package io.github.asdoos.wristgate.data
 
 import io.github.asdoos.wristgate.R
+import io.github.asdoos.wristgate.rules.Rules
 import io.github.asdoos.wristgate.data.Explain.Fix
 import io.github.asdoos.wristgate.data.Explain.Kind
 import io.github.asdoos.wristgate.data.Explain.Text
@@ -73,6 +74,16 @@ class ExplainTest {
         assertNull(ad.fix)
         assertEquals(kept(res(R.string.ex_duplicate)), status(Outcome.DROPPED, "duplicate"))
         assertEquals(kept(res(R.string.ex_muted)), status(Outcome.DROPPED, "watch muted until 15:35"))
+
+        val workout = Explain.of(e(Outcome.DROPPED, Rules.WORKOUT))
+        assertEquals(kept(res(R.string.ex_workout)), workout.status)
+        assertEquals(res(R.string.ex_workout_why, "WhatsApp"), workout.why)
+        assertEquals(Fix.BypassWorkout("com.whatsapp"), workout.fix)
+        val workoutCall = Explain.of(e(Outcome.DROPPED, Rules.WORKOUT_CALLS))
+        assertEquals(res(R.string.ex_workout_calls_why), workoutCall.why)
+        assertNull(workoutCall.fix)
+        // a pause summary that ends during a workout
+        assertEquals(kept(res(R.string.ex_workout)), status(Outcome.DROPPED, "summary dropped: ${Rules.WORKOUT}"))
     }
 
     @Test

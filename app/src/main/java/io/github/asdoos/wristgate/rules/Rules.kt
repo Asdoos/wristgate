@@ -27,6 +27,8 @@ data class AppRule(
     val sendWhenUnlocked: Boolean = false,
     /** Forward during quiet hours. */
     val bypassQuiet: Boolean = false,
+    /** Forward while a workout is running on the watch. */
+    val bypassWorkout: Boolean = false,
     /** Minimum minutes between two alerts (per chat for chats, else per app); 0 = off. */
     val pauseMinutes: Int = 0,
     val chatMode: ChatMode = ChatMode.ALL,
@@ -91,6 +93,10 @@ data class RuleConfig(
     val blockedSystemCategories: Set<String> = emptySet(),
     /** While the watch is muted: until when, e.g. "15:35" (null = not muted). */
     val mutedUntil: String? = null,
+    /** During a workout only apps with [AppRule.bypassWorkout] get through. */
+    val workoutFilter: Boolean = false,
+    /** Calls still ring during a workout (only matters with [workoutFilter]). */
+    val workoutAllowsCalls: Boolean = true,
 ) {
     fun activeSchedule(now: LocalDateTime): Schedule? = schedules.firstOrNull { it.isActive(now) }
 }
@@ -112,17 +118,25 @@ object Rules {
 
     fun mutedReason(until: String) = "watch muted until $until"
 
+    const val WORKOUT = "workout running"
+    const val WORKOUT_CALLS = "workout running, calls are off"
+
     /**
-     * Order: ignore → app → channel → classification → chat → muted → phone in use → quiet hours. Duplicates are checked after
+     * Order: ignore → app → channel → classification → chat → muted → phone in use → quiet hours → workout. Duplicates are checked after
      * formatting (see [DuplicateFilter]), because they compare what the watch would show.
+     *
+     * [inWorkout]: the watch records an activity. Asking the watch takes a moment, so callers
+     * decide with false and true first and only ask when the two differ.
      */
-    fun decide(p: ParsedNotification, cfg: RuleConfig, phoneInUse: Boolean, now: LocalDateTime): Decision {
+    fun decide(p: ParsedNotification, cfg: RuleConfig, phoneInUse: Boolean, now: LocalDateTime, inWorkout: Boolean = false): Decision {
+        val workout = inWorkout && cfg.workoutFilter
         val call = p.call
         if (call != null) {
             if (!call.isIncoming) return Decision.RemoveCall
             if (!cfg.forwardCalls) return Decision.Drop("calls are off")
             cfg.mutedUntil?.let { return Decision.Drop(mutedReason(it)) }
             cfg.activeSchedule(now)?.let { if (!it.allowCalls) return Decision.Drop("quiet time \"${it.name}\"") }
+            if (workout && !cfg.workoutAllowsCalls) return Decision.Drop(WORKOUT_CALLS)
             return Decision.Send
         }
         // A call notification without call style: the call is ending (seen after rejecting on the watch)
@@ -151,6 +165,7 @@ object Rules {
         if (!rule.bypassQuiet) {
             cfg.activeSchedule(now)?.let { return Decision.Drop("quiet time \"${it.name}\"") }
         }
+        if (workout && !rule.bypassWorkout) return Decision.Drop(WORKOUT)
         return Decision.Send
     }
 }

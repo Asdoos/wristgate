@@ -210,6 +210,7 @@ private fun appSummary(app: SeenApp, rule: AppRule): String {
         if (rule.pauseMinutes > 0) add(stringResource(R.string.apps_at_most, rule.pauseMinutes))
         if (rule.sendWhenUnlocked && Hub.settings.onlyWhenLocked) add(stringResource(R.string.apps_also_in_use))
         if (rule.bypassQuiet) add(stringResource(R.string.apps_also_quiet))
+        if (rule.bypassWorkout && Hub.settings.workoutFilter) add(stringResource(R.string.apps_also_workout))
         if (rule.mutedChannels.isNotEmpty()) add(pluralStringResource(R.plurals.apps_kinds_off, rule.mutedChannels.size, rule.mutedChannels.size))
     }
     return if (parts.isEmpty()) last else parts.joinToString(" · ")
@@ -324,7 +325,8 @@ fun AppDetailScreen(nav: Nav, pkg: String) {
             }
             item {
                 val showUnlocked = s.onlyWhenLocked
-                if (showUnlocked || schedules.isNotEmpty()) {
+                val showWorkout = s.workoutFilter
+                if (showUnlocked || schedules.isNotEmpty() || showWorkout) {
                     SectionHeader(stringResource(R.string.common_when))
                     GroupCard {
                         if (showUnlocked) {
@@ -339,6 +341,13 @@ fun AppDetailScreen(nav: Nav, pkg: String) {
                                 stringResource(R.string.detail_quiet), rule.bypassQuiet, { s.setBypassQuiet(pkg, it) },
                                 subtitle = schedules.filter { it.enabled }.joinToString(", ") { "${it.name} ${hhmm(it.startMin)}–${hhmm(it.endMin)}" }
                                     .ifBlank { stringResource(R.string.detail_quiet_none) },
+                            )
+                        }
+                        if (showWorkout) {
+                            if (showUnlocked || schedules.isNotEmpty()) RowDivider()
+                            SwitchRow(
+                                stringResource(R.string.detail_workout), rule.bypassWorkout, { s.setBypassWorkout(pkg, it) },
+                                subtitle = stringResource(R.string.detail_workout_sub),
                             )
                         }
                     }

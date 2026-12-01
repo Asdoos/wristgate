@@ -137,4 +137,27 @@ class RulesTest {
         assertEquals("app is off", reason(Rules.decide(parsed(), muted.copy(appRule = { AppRule(false) }), false, saturdayNoon)))
         assertEquals(Decision.Send, Rules.decide(parsed(), cfg(), false, saturdayNoon))
     }
+
+    @Test
+    fun workoutLetsOnlySelectedAppsThrough() {
+        val filter = cfg().copy(workoutFilter = true)
+        assertEquals(Rules.WORKOUT, reason(Rules.decide(parsed(), filter, false, saturdayNoon, inWorkout = true)))
+        assertEquals(Decision.Send, Rules.decide(parsed(), filter, false, saturdayNoon, inWorkout = false))
+        val selected = filter.copy(appRule = { on.copy(bypassWorkout = true) })
+        assertEquals(Decision.Send, Rules.decide(parsed(), selected, false, saturdayNoon, inWorkout = true))
+        // without the setting a workout changes nothing
+        assertEquals(Decision.Send, Rules.decide(parsed(), cfg(), false, saturdayNoon, inWorkout = true))
+        // the other rules still come first
+        assertEquals("app is off", reason(Rules.decide(parsed(), filter.copy(appRule = { AppRule(false) }), false, saturdayNoon, inWorkout = true)))
+    }
+
+    @Test
+    fun callsDuringWorkoutFollowTheirOwnSwitch() {
+        val p = parsed(pkg = "com.google.android.dialer", ongoing = true, call = incoming)
+        val filter = cfg(AppRule(enabled = false)).copy(workoutFilter = true)
+        assertEquals(Decision.Send, Rules.decide(p, filter, false, saturdayNoon, inWorkout = true))
+        val noCalls = filter.copy(workoutAllowsCalls = false)
+        assertEquals(Rules.WORKOUT_CALLS, reason(Rules.decide(p, noCalls, false, saturdayNoon, inWorkout = true)))
+        assertEquals(Decision.Send, Rules.decide(p, noCalls, false, saturdayNoon, inWorkout = false))
+    }
 }
