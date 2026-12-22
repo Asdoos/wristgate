@@ -266,7 +266,7 @@
     <string name="set_when_on">Benutzt du das Handy gerade, bleiben Benachrichtigungen dort. Einzelne Apps kannst du unter Apps ausnehmen.</string>
     <string name="set_when_off">Benachrichtigungen kommen auch auf die Uhr, während du das Handy benutzt.</string>
     <string name="set_app_names">App-Namen zeigen</string>
-    <string name="set_app_names_sub">„WhatsApp · Familie“</string>
+    <string name="set_app_names_sub">„WhatsApp“, darunter „Familie“</string>
     <string name="set_photos">Fotos zeigen</string>
     <string name="set_photos_sub">Bilder aus Chats</string>
     <string name="set_profiles">Profilbilder zeigen</string>

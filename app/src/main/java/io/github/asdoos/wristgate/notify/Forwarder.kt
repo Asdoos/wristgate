@@ -81,12 +81,15 @@ object Forwarder {
         }
         val base = cleanTitle(p.conversationTitle ?: p.title).ifBlank { p.appLabel }
         val category = category(p, defaultSmsPackage)
+        val nameFirst = appNameInTitle && needsAppName(p.appLabel, base)
         return WatchNotification(
             id = id,
             key = p.key,
             app = if (category == Gncs.CAT_MISSED_CALL) Gncs.APP_MISSED_CALL else p.pkg,
-            title = if (appNameInTitle) withAppName(p.appLabel, base) else base,
-            subtitle = "",
+            // The title area is small (two lines on a Forerunner 245), so with the app name in it
+            // the real title goes into the subtitle, which gets its own lines below
+            title = if (nameFirst) p.appLabel else base,
+            subtitle = if (nameFirst) base else "",
             message = p.ai.summary?.takeIf { useSummary }
                 ?: if (p.lines.isNotEmpty()) chatText(p, base) else p.text,
             whenMs = p.postTime,
@@ -145,9 +148,9 @@ object Forwarder {
             else -> null
         }
 
-    /** "WhatsApp · Familie"; unchanged if the title already starts with the app name. */
-    fun withAppName(app: String, title: String): String =
-        if (app.isBlank() || title.startsWith(app, ignoreCase = true)) title else "$app · $title"
+    /** No extra app name if the title already starts with it. */
+    fun needsAppName(app: String, title: String): Boolean =
+        app.isNotBlank() && !title.startsWith(app, ignoreCase = true)
 
     /** The newest chat lines; the sender is left out when it is the chat's title (1:1 chat). */
     fun chatText(p: ParsedNotification, title: String): String =
