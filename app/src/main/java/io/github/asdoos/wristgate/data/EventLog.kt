@@ -32,7 +32,19 @@ data class LogEntry(
     val title: String,
     val outcome: Outcome,
     val reason: String,
-)
+) {
+    /**
+     * The line for Android's system log. People attach that log to bug reports, so it must not
+     * contain the title or private text from the reason. The full entry stays in the app's history.
+     */
+    fun forSystemLog(): String = "$outcome $appLabel: ${reason.replace(PRIVATE_TEXT, "…")}"
+
+    private companion object {
+        // Everything quoted in a reason is private: chat names, replies, buttons, quiet times. Greedy,
+        // because a reply can contain quotes and line breaks itself. Channel ids can be email addresses.
+        val PRIVATE_TEXT = Regex("""".*"|(?<=^channel is off )\(.*\)""", RegexOption.DOT_MATCHES_ALL)
+    }
+}
 
 /**
  * Notification decisions (kept in SQLite, the newest [MAX_ENTRIES] in memory for the UI) and
@@ -66,7 +78,7 @@ class EventLog {
 
     fun add(pkg: String, appLabel: String, title: String, outcome: Outcome, reason: String) {
         val e = LogEntry(System.currentTimeMillis(), pkg, appLabel, title, outcome, reason)
-        Log.i(TAG, "$outcome $appLabel \"$title\": $reason")
+        Log.i(TAG, e.forSystemLog())
         _entries.update { (listOf(e) + it).take(MAX_ENTRIES) }
         db?.let { d -> io.execute { runCatching { d.insert(e) } } }
     }

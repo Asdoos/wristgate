@@ -189,7 +189,7 @@ GitHub Actions runs the tests and lint and builds the APK for every push and pul
 
 Bug reports, test reports and pull requests are welcome.
 
-- **Bug reports:** please mention your watch model, its firmware version and your Android version. A log helps a lot: `adb logcat -s Wristgate:D`.
+- **Bug reports:** please mention your watch model, its firmware version and your Android version. A log helps a lot: `adb logcat -s Wristgate:D`. It names your apps, but contains no titles, chats or replies.
 - **Testing on other watches** is the most useful help right now. Not verified yet are, among others, answering a call on the watch and replies to real messenger chats.
 - **Translations:** texts live in `app/src/main/res/values/strings.xml` (English) and `values-de/` (German). For a new language, also add its code to `localeFilters` in `app/build.gradle.kts`, and store texts go to `fastlane/metadata/android/`.
 - **Pull requests:** run `./gradlew testDebugUnitTest lintDebug` before you open one. The unit tests cover the protocol encoding, the rules, the formatting for the watch and the history texts.
