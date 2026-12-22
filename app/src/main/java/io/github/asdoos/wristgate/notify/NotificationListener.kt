@@ -105,6 +105,7 @@ class NotificationListener : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         deciding.remove(sbn.key)
         lastContent.remove(sbn.key)
+        duplicates.forget(sbn.key)
         if (pauses.cancelForNotification(sbn.key) > 0) {
             val label = NotificationParser.appLabel(this, sbn.packageName)
             Hub.log.add(sbn.packageName, label, "", Outcome.DROPPED, "summary dropped: read on phone")
@@ -245,7 +246,7 @@ class NotificationListener : NotificationListenerService() {
         val id = if (old != null && p.call != null) old else nextId.incrementAndGet()
         val n = Forwarder.toWatch(p, id, cfg.appNameInTitle, defaultSms, Hub.settings.aiSummaries, Hub.settings.aiSmartReplies, watchTexts)
         if (p.call == null && cfg.dedupe &&
-            duplicates.isDuplicate(n.app, n.title, n.message, System.currentTimeMillis(), cfg.dedupeWindowMs)
+            duplicates.isDuplicate(p.key, n.app, n.title, n.message, System.currentTimeMillis(), cfg.dedupeWindowMs)
         ) {
             Hub.log.add(p.pkg, p.appLabel, p.title, Outcome.DROPPED, "doppelt")
             return
