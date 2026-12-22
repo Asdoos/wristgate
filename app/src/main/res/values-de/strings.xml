@@ -373,6 +373,7 @@
     <string name="call_unknown">Anruf</string>
     <string name="watch_dismiss">Wegwischen</string>
     <string name="watch_reply">Antworten</string>
+    <string name="watch_phone_app">Telefon</string>
     <string name="watch_test">Test von %1$s</string>
     <string name="selftest_channel">Selbsttest</string>
     <string name="selftest_title">Wristgate-Test</string>

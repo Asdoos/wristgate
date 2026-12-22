@@ -374,6 +374,7 @@
     <string name="call_unknown">Call</string>
     <string name="watch_dismiss">Dismiss</string>
     <string name="watch_reply">Reply</string>
+    <string name="watch_phone_app">Phone</string>
     <string name="watch_test">Test from %1$s</string>
     <string name="selftest_channel">Self test</string>
     <string name="selftest_title">Wristgate test</string>
