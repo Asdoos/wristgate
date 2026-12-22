@@ -105,7 +105,8 @@ class ChatAndPauseTest {
         val lines = listOf(ChatLine("Anna", "one"), ChatLine("Ben", "two"))
         val chat = parsed(conversationTitle = "Family", group = true, lines = lines)
         val n = Forwarder.summary(chat, 9, 3, appNameInTitle = true)
-        assertEquals("WhatsApp · Family", n.title)
+        assertEquals("WhatsApp", n.title)
+        assertEquals("Family", n.subtitle)
         assertEquals("+3 more messages\nAnna: one\nBen: two", n.message)
         assertEquals("+1 more notification\nHello", Forwarder.summary(parsed(category = "email"), 9, 1, false).message)
     }

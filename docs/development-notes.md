@@ -52,7 +52,7 @@ Button on the watch → GncsServer → matching Android action (dismiss, reply, 
 9. **Workout:** if switched on, only selected apps get through while the watch records an activity (also paused or stopped but not saved). Calls still ring unless that is switched off. The watch is only asked when the answer would change the outcome.
 10. **Duplicates:** same app, title and text within a few minutes.
 11. **Pause:** per chat for messengers, otherwise per app. What arrives during the pause is collected and sent as one notification when it ends (“+3 more messages”).
-12. **Format:** title like “WhatsApp · Family”, the newest chat lines as “Anna: …”.
+12. **Format:** the app name as the title and the chat or title below it as the subtitle, the newest chat lines as “Anna: …”.
 13. **Send** with buttons: reply (if the app offers it), up to three of the app’s own buttons, Android’s reply suggestions in the free slots, dismiss.
 14. **History:** time, app, title, outcome and reason. `data/Explain.kt` turns the stored reasons into plain words and, where possible, offers a one-tap fix.
 

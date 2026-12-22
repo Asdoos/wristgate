@@ -13,7 +13,9 @@ package io.github.asdoos.wristgate.notify
 
 import android.app.Notification
 import io.github.asdoos.wristgate.gncs.Gncs
+import io.github.asdoos.wristgate.rules.DuplicateFilter
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -116,13 +118,35 @@ class ForwarderTest {
 
     @Test
     fun appNameInTitle() {
-        assertEquals("WhatsApp · Family", Forwarder.toWatch(parsed(conversationTitle = "Family"), 1, true).title)
+        val w = Forwarder.toWatch(parsed(conversationTitle = "Family"), 1, true)
+        assertEquals("WhatsApp", w.title)
+        assertEquals("Family", w.subtitle)
+        assertEquals("WhatsApp · Family", w.fullTitle)
+        // switched off: only the title
+        val off = Forwarder.toWatch(parsed(conversationTitle = "Family"), 1, false)
+        assertEquals("Family", off.title)
+        assertEquals("", off.subtitle)
         // sender detection in 1:1 chats still compares against the plain title
         val lines = listOf(ChatLine("Anna", "hi"))
         assertEquals("hi", Forwarder.toWatch(parsed(lines = lines), 1, true).message)
-        // no "WhatsApp · WhatsApp"
-        assertEquals("WhatsApp", Forwarder.toWatch(parsed(title = ""), 1, true).title)
-        assertEquals("WhatsApp Web aktiv", Forwarder.withAppName("WhatsApp", "WhatsApp Web aktiv"))
+        // no "WhatsApp" twice
+        assertEquals("WhatsApp", Forwarder.toWatch(parsed(title = ""), 1, true).fullTitle)
+        val web = Forwarder.toWatch(parsed(title = "WhatsApp Web active"), 1, true)
+        assertEquals("WhatsApp Web active", web.title)
+        assertEquals("", web.subtitle)
+    }
+
+    @Test
+    fun differentTitlesWithTheSameTextAreNoDuplicates() {
+        // e.g. two calendar reminders for the same time; the app name alone must not count as the title
+        val f = DuplicateFilter()
+        fun dup(title: String): Boolean {
+            val n = Forwarder.toWatch(parsed(title = title), 1, true)
+            return f.isDuplicate(n.app, n.fullTitle, n.message, 0, 60_000)
+        }
+        assertFalse(dup("Dentist"))
+        assertFalse(dup("Standup"))
+        assertTrue(dup("Dentist"))
     }
 
     @Test

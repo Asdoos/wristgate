@@ -267,7 +267,7 @@
     <string name="set_when_on">While you’re using your phone, notifications stay there. You can make exceptions for single apps under Apps.</string>
     <string name="set_when_off">Notifications reach the watch even while you’re using your phone.</string>
     <string name="set_app_names">Show app names</string>
-    <string name="set_app_names_sub">“WhatsApp · Family”</string>
+    <string name="set_app_names_sub">“WhatsApp”, with “Family” below it</string>
     <string name="set_photos">Show photos</string>
     <string name="set_photos_sub">Pictures from chats</string>
     <string name="set_profiles">Show profile pictures</string>
