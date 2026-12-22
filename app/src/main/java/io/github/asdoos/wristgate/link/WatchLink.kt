@@ -187,7 +187,7 @@ class WatchLink(context: Context, private val listener: Listener) {
     fun post(n: WatchNotification) {
         h.post {
             if (ready && subscribed) {
-                Log.d(TAG, "→ watch #${n.id} [${n.category}] ${n.title}")
+                Log.d(TAG, "→ watch #${n.id} [${n.category}]")
                 gncs.post(n)
             } else {
                 pending.removeAll { it.second.id == n.id }

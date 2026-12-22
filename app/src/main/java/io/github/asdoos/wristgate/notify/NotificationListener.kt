@@ -110,7 +110,7 @@ class NotificationListener : NotificationListenerService() {
             Hub.log.add(sbn.packageName, label, "", Outcome.DROPPED, "summary dropped: read on phone")
         }
         val id = ids.remove(sbn.key) ?: return
-        if (calls.remove(id) != null) Log.d(TAG, "Call notification removed: ${sbn.key}")
+        if (calls.remove(id) != null) Log.d(TAG, "Call notification removed: ${sbn.packageName}")
         sources.remove(id)
         Hub.remove(id)
     }
@@ -212,8 +212,8 @@ class NotificationListener : NotificationListenerService() {
         if (p.category == Notification.CATEGORY_CALL) {
             Log.d(
                 TAG,
-                "Call notification ${p.key}: type ${p.call?.type}, ongoing=${p.isOngoing}, " +
-                    "answer=${p.call?.answer != null}, decline=${p.call?.decline != null} → $decision",
+                "Call notification from ${p.pkg}: type ${p.call?.type}, ongoing=${p.isOngoing}, " +
+                    "answer=${p.call?.answer != null}, decline=${p.call?.decline != null} → ${decision::class.simpleName}",
             )
         }
         if (p.call == null && decision != Decision.Ignore && decision != Decision.RemoveCall) {
