@@ -199,7 +199,7 @@ private fun AppRow(app: SeenApp, rule: AppRule, nav: Nav) {
 /** "3 chats · at most every 5 min" or when it last showed up. */
 @Composable
 private fun appSummary(app: SeenApp, rule: AppRule): String {
-    val last = stringResource(R.string.apps_last, relativeTime(app.lastSeen))
+    val last = if (app.count == 0) stringResource(R.string.apps_never) else stringResource(R.string.apps_last, relativeTime(app.lastSeen))
     if (!rule.enabled) return last
     val parts = buildList {
         when (rule.chatMode) {

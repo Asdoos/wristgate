@@ -114,6 +114,7 @@
     <string name="apps_calls_sub">Answer and decline on the watch</string>
     <string name="apps_switch_desc">Send %1$s to the watch</string>
     <string name="apps_last">Last %1$s</string>
+    <string name="apps_never">No notifications yet</string>
     <string name="apps_at_most">at most every %1$d min</string>
     <string name="apps_also_in_use">also while using the phone</string>
     <string name="apps_also_quiet">also in quiet times</string>
