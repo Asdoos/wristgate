@@ -229,15 +229,30 @@ class PauseTracker {
     }
 }
 
-/** Remembers what was sent recently and reports repeats within the window. Thread-safe. */
+/**
+ * Remembers what was sent recently and reports repeats within the window. Once the phone removed
+ * the notification it is off the watch as well, so [forget] lets the same content through again:
+ * Google Calendar, for example, replaces an event's first reminder with an identical second one.
+ * Thread-safe.
+ */
 class DuplicateFilter {
-    private val seen = HashMap<List<String>, Long>()
+    private class Seen(val notificationKey: String, val at: Long)
+
+    private val seen = HashMap<List<String>, Seen>()
 
     @Synchronized
-    fun isDuplicate(app: String, title: String, message: String, now: Long, windowMs: Long): Boolean {
-        seen.entries.removeIf { now - it.value > windowMs }
-        val key = listOf(app, title, message)
-        val prev = seen.put(key, now)
+    fun isDuplicate(notificationKey: String, app: String, title: String, message: String, now: Long, windowMs: Long): Boolean {
+        seen.values.removeIf { now - it.at > windowMs }
+        val content = listOf(app, title, message)
+        val prev = seen[content]
+        // a repeat stays tied to the notification that is on the watch
+        seen[content] = Seen(prev?.notificationKey ?: notificationKey, now)
         return prev != null
+    }
+
+    /** The Android notification was removed: its content is no longer a duplicate. */
+    @Synchronized
+    fun forget(notificationKey: String) {
+        seen.values.removeIf { it.notificationKey == notificationKey }
     }
 }
