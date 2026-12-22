@@ -30,6 +30,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.Log
+import io.github.asdoos.wristgate.R
 import io.github.asdoos.wristgate.gncs.GncsServer
 import io.github.asdoos.wristgate.gncs.Transfers
 import io.github.asdoos.wristgate.gncs.WatchNotification
@@ -97,7 +98,7 @@ class WatchLink(context: Context, private val listener: Listener) {
     private val ops = ArrayDeque<() -> Unit>()
     private var opBusy = false
     private val opTimeout = Runnable {
-        log("GATT-Operation ohne Antwort, mache weiter")
+        log("No answer to a GATT operation, carrying on")
         opDone()
     }
     private val reconnect = Runnable { if (address != null && gatt == null) openGatt() }
@@ -147,7 +148,7 @@ class WatchLink(context: Context, private val listener: Listener) {
             h.removeCallbacks(watchdog)
             val g = gatt
             if (g != null && handle > 0 && tx != null) {
-                log("Melde GFDI-Handle $handle ab")
+                log("Closing GFDI handle $handle")
                 writeTx(mlCmd(ML_CLOSE_HANDLE_REQ, SVC_GFDI, byteArrayOf(handle.toByte())))
                 enqueue {
                     closeGatt()
@@ -435,7 +436,7 @@ class WatchLink(context: Context, private val listener: Listener) {
         val m = try {
             Gfdi.Reader.parse(raw)
         } catch (e: IllegalArgumentException) {
-            log("Defekte GFDI-Nachricht: ${e.message}")
+            log("Broken GFDI message: ${e.message}")
             return
         }
         try {
@@ -819,7 +820,7 @@ class WatchLink(context: Context, private val listener: Listener) {
         listener.onState(s, s == State.READY && subscribed, watchName)
     }
 
-    private fun appLabel(pkg: String): String = if (pkg.startsWith("com.garmin.gncs.")) "Telefon" else try {
+    private fun appLabel(pkg: String): String = if (pkg.startsWith("com.garmin.gncs.")) ctx.getString(R.string.watch_phone_app) else try {
         val pm = ctx.packageManager
         pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
     } catch (e: Exception) {

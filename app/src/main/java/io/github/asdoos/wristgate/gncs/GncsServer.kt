@@ -138,7 +138,7 @@ class GncsServer(
             }
             else -> {
                 ackControl()
-                log("Unbekannter GNCS-Befehl $cmd")
+                log("Unknown GNCS command $cmd")
             }
         }
     }
