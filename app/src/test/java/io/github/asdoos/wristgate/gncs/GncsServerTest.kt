@@ -21,12 +21,15 @@ import java.io.ByteArrayOutputStream
 class GncsServerTest {
 
     private val sent = mutableListOf<Gfdi.Reader>()
+    private val logged = mutableListOf<String>()
+    private var expected: Int? = null
     private var action: Triple<Int, Int, String?>? = null
     private val server = GncsServer(
         send = { sent += Gfdi.Reader.parse(it) },
         appLabel = { "Label of $it" },
-        log = {},
+        log = { logged += it },
         onAction = { n, a, t -> action = Triple(n.id, a, t) },
+        isExpected = { it == expected },
     )
 
     private fun notification(id: Int, message: String = "Hello world") = WatchNotification(
@@ -62,6 +65,54 @@ class GncsServerTest {
         sent.clear()
         server.remove(42)
         assertEquals(Gncs.UPDATE_REMOVE, sent.single().u8())
+    }
+
+    private fun call(id: Int, caller: String = "Anna") =
+        notification(id, caller).copy(category = Gncs.CAT_INCOMING_CALL, app = Gncs.APP_INCOMING_CALL)
+
+    @Test
+    fun sameCallIsAnnouncedOncePerSession() {
+        server.post(call(5))
+        server.post(call(5))
+        assertEquals(Gncs.UPDATE_ADD, sent.single().u8())
+
+        // new session: the watch has forgotten it, so it is announced as new
+        sent.clear()
+        server.reset()
+        server.post(call(5))
+        assertEquals(Gncs.UPDATE_ADD, sent.single().u8())
+
+        // the phone found the caller's name
+        sent.clear()
+        server.post(call(5, "Anna Smith"))
+        assertEquals(Gncs.UPDATE_MODIFY, sent.single().u8())
+    }
+
+    @Test
+    fun logsHowFarACallGot() {
+        server.post(call(5))
+        sent.clear()
+        server.onControl(attributeRequest(5))
+        assertEquals(listOf("Watch asks for call 5"), logged)
+        collectUpload()
+        assertEquals("Watch received call 5", logged.last())
+    }
+
+    @Test
+    fun unknownNotificationsAreRemovedFromTheWatch() {
+        server.onControl(attributeRequest(8))
+        assertEquals(2, sent.size) // acknowledgement, then the removal
+        val m = sent[1]
+        assertEquals(Gfdi.NOTIFICATION_UPDATE, m.type)
+        assertEquals(Gncs.UPDATE_REMOVE, m.u8())
+        repeat(3) { m.u8() }
+        assertEquals(8, m.i32())
+
+        // a call that is about to be sent again stays
+        sent.clear()
+        expected = 8
+        server.onControl(attributeRequest(8))
+        assertEquals(Gfdi.RESPONSE, sent.single().type)
     }
 
     @Test

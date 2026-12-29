@@ -60,7 +60,15 @@ When the notification disappears on the phone, it is removed from the watch too.
 
 ## Calls
 
-Whoever holds the subscription also gets the calls, so they must work from day one. The phone app posts an incoming call as a notification of category `call` with answer and decline actions (CallStyle). Wristgate sends it to the watch with Garmin’s identifier `com.garmin.gncs.phone.incoming` and wires up the buttons. No phone permissions are needed. Missed calls go out as `com.garmin.gncs.phone.missed`.
+Whoever holds the subscription also gets the calls, so they must work from day one. The phone app posts an incoming call as a notification of category `call` with answer and decline actions (CallStyle). Wristgate sends it to the watch with Garmin’s identifier `com.garmin.gncs.phone.incoming` and wires up the buttons. No phone permissions are needed.
+
+The watch forgets everything when a session ends. Calls are therefore never queued: whenever the watch subscribes, and whenever Android connects the notification listener, Wristgate looks at the call notifications that exist at that moment, sends the ones still ringing with their old id and removes the ones that ended. `RingingCalls` remembers which call went to which session, so one call is not announced twice. A call that arrives while a reconnect is waiting triggers it at once, except when the watch refused the registration. If the watch asks for a notification that no longer exists, it gets a REMOVE, as from Garmin Connect.
+
+To find out why a call did not ring, look at the history first (“passed to the watch” only means handed to the Bluetooth connection) and then at the connection log: “Announcing call”, “Watch asks for call” and “Watch received call” show how far it got. “Reconnecting … late” means the phone was asleep.
+
+Garmin Connect 5.31 additionally has an InCallService and combines the notification with the phone’s call state. Wristgate does not do this yet; it needs MANAGE_ONGOING_CALLS and an association with the watch profile.
+
+Missed calls go out as `com.garmin.gncs.phone.missed`.
 
 ## Protocol details
 

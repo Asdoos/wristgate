@@ -1,0 +1,1 @@
+Anrufe: Bricht die Verbindung zur Uhr beim Klingeln ab, wird der Anruf erneut gesendet, sobald die Uhr wieder da ist. Ein Anruf löst das Neuverbinden jetzt sofort aus. Der Verlauf zeigt, ob ein Anruf an die Uhr übergeben wurde oder die Uhr nicht verbunden war.

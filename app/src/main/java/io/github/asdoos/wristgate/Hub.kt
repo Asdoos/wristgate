@@ -16,12 +16,14 @@ import android.content.Context
 import android.content.Intent
 import io.github.asdoos.wristgate.data.EventLog
 import io.github.asdoos.wristgate.data.Settings
+import io.github.asdoos.wristgate.gncs.Gncs
 import io.github.asdoos.wristgate.gncs.WatchNotification
 import io.github.asdoos.wristgate.link.WatchBattery
 import io.github.asdoos.wristgate.link.WatchLink
 import io.github.asdoos.wristgate.link.Workout
 import io.github.asdoos.wristgate.notify.Images
 import io.github.asdoos.wristgate.notify.NotificationListener
+import io.github.asdoos.wristgate.notify.RingingCalls
 import io.github.asdoos.wristgate.service.WatchService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,6 +49,18 @@ object Hub {
         private set
     val log = EventLog()
     val images = Images()
+    val calls = RingingCalls()
+
+    /** Number of the current session in which the watch takes notifications from us; 0 = none. */
+    @Volatile
+    var watchSession = 0
+        private set
+
+    /** Called on the link thread. A new session starts empty, so calls still ringing are sent again. */
+    fun setWatchSession(session: Int) {
+        watchSession = session
+        if (session != 0) listener?.onWatchSession()
+    }
 
     private val _link = MutableStateFlow(LinkStatus())
     val link: StateFlow<LinkStatus> = _link.asStateFlow()
@@ -108,7 +122,8 @@ object Hub {
         if (s != null) {
             s.link.post(n)
         } else {
-            pendingPosts.add(n)
+            // calls do not wait here: the listener sends those that still ring once the watch is ready
+            if (n.category != Gncs.CAT_INCOMING_CALL) pendingPosts.add(n)
             while (pendingPosts.size > 20) pendingPosts.poll()
             startService(ctx)
         }
@@ -119,6 +134,7 @@ object Hub {
     }
 
     fun remove(id: Int) {
+        pendingPosts.removeIf { it.id == id }
         service?.link?.remove(id)
     }
 
