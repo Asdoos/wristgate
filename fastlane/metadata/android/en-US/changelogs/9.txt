@@ -1,0 +1,1 @@
+Calls: if the connection to the watch drops while the phone rings, the call is sent again as soon as the watch is back. A call now triggers reconnecting right away. The history shows whether a call was passed to the watch or the watch was not connected.
