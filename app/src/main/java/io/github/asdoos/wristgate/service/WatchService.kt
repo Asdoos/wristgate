@@ -62,6 +62,8 @@ class WatchService : Service() {
                 nm.notify(NOTIFICATION_ID, buildNotification(status))
             }
 
+            override fun onSession(session: Int) = Hub.setWatchSession(session)
+
             override fun onAction(n: WatchNotification, action: Int, text: String?) = Hub.onWatchAction(n, action, text)
 
             override fun picture(id: Int, width: Int, maxBytes: Int, quality: Int, jpeg: Boolean): ByteArray? =
