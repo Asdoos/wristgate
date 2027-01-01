@@ -138,6 +138,7 @@ Architecture, protocol details and what has been verified on a device are in the
 | Watch | Phone | Status |
 |---|---|---|
 | Venu 3S | Pixel, Android 17 | ✅ Tested |
+| Forerunner 245 Music | Pixel 8a, Android 17 (GrapheneOS) | ⚠️ Notifications work. After setup, Reconnect or an app update, turn Bluetooth off and on ([#5](https://github.com/Asdoos/wristgate/issues/5)) |
 | Other Garmin watches | Android 14 or newer | ❓ Untested, [please report](https://github.com/Asdoos/wristgate/issues) |
 
 ## FAQ

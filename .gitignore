@@ -10,3 +10,9 @@ local.properties
 
 # Proof of concept (kept locally, not part of the published app)
 poc/
+
+# Local state of the agent factory (i247)
+/.i247
+/.i247.snapshot
+/.i247.recovery-original
+/.state

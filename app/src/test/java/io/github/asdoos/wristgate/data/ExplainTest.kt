@@ -12,6 +12,7 @@
 package io.github.asdoos.wristgate.data
 
 import io.github.asdoos.wristgate.R
+import io.github.asdoos.wristgate.notify.NotificationListener
 import io.github.asdoos.wristgate.rules.Rules
 import io.github.asdoos.wristgate.data.Explain.Fix
 import io.github.asdoos.wristgate.data.Explain.Kind
@@ -51,6 +52,15 @@ class ExplainTest {
             status(Outcome.SENT, "summary and 2 reply suggestions added later"),
         )
         assertEquals(Kind.WATCH, Explain.of(e(Outcome.SENT, "sent to watch")).kind)
+    }
+
+    @Test
+    fun callsSayHowFarTheyGot() {
+        assertEquals(res(R.string.ex_call_passed), status(Outcome.SENT, NotificationListener.CALL_PASSED))
+        assertEquals(res(R.string.ex_call_late), status(Outcome.SENT, NotificationListener.CALL_PASSED_LATE))
+        assertEquals(res(R.string.ex_call_waiting), status(Outcome.HELD, NotificationListener.CALL_WAITING))
+        assertEquals(kept(res(R.string.ex_call_screened)), status(Outcome.DROPPED, NotificationListener.CALL_SCREENED))
+        assertEquals(kept(res(R.string.ex_call_untyped)), status(Outcome.DROPPED, NotificationListener.CALL_UNTYPED))
     }
 
     @Test

@@ -114,6 +114,7 @@
     <string name="apps_calls_sub">Answer and decline on the watch</string>
     <string name="apps_switch_desc">Send %1$s to the watch</string>
     <string name="apps_last">Last %1$s</string>
+    <string name="apps_never">No notifications yet</string>
     <string name="apps_at_most">at most every %1$d min</string>
     <string name="apps_also_in_use">also while using the phone</string>
     <string name="apps_also_quiet">also in quiet times</string>
@@ -176,6 +177,15 @@
     <string name="ex_in_use_why">You were using your phone at that moment. Then everything stays there, so the watch doesn’t buzz for nothing.</string>
     <string name="ex_duplicate">Already shown</string>
     <string name="ex_duplicate_why">This exact notification was just on the watch.</string>
+    <string name="ex_call_passed">Call passed to the watch</string>
+    <string name="ex_call_late">Call passed to the watch after reconnecting</string>
+    <string name="ex_call_late_why">The connection to the watch was interrupted. The phone was still ringing afterwards, so the call was sent then.</string>
+    <string name="ex_call_waiting">Call · watch not connected</string>
+    <string name="ex_call_waiting_why">The watch wasn’t ready when the call came in. If the phone still rings once the watch is back, the call is sent then.</string>
+    <string name="ex_call_screened">Phone is screening the call</string>
+    <string name="ex_call_screened_why">The phone app was checking the caller. The call goes to the watch as soon as the phone rings.</string>
+    <string name="ex_call_untyped">Not marked as an incoming call</string>
+    <string name="ex_call_untyped_why">%1$s showed a call without saying whether it was incoming, so it stayed on the phone.</string>
     <string name="ex_calls_off">Calls are off</string>
     <string name="ex_calls_off_why">Calls on the watch are switched off in the settings.</string>
     <string name="ex_classified">Android detected %1$s</string>
