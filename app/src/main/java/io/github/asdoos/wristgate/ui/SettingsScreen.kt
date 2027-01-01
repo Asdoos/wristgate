@@ -210,15 +210,18 @@ fun WatchScreen(nav: Nav) {
     val link by Hub.link.collectAsState()
     val hasBt = remember(tick) { Setup.hasBluetooth(ctx) }
     val watches = remember(tick, hasBt) { Setup.bondedWatches(ctx) }
-    val associated = remember(tick, version) { Setup.isAssociated(ctx) }
     var gcSheet by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
         item {
+            // Read the settings version where the lazy items use the saved watch.
+            val watchAddress = remember(version) { s.watchAddress }
+            val watchName = remember(version) { s.watchName }
+            val associated = remember(tick, version) { Setup.isAssociated(ctx) }
             BackLink(nav.backLabel) { nav.pop() }
             Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 WatchArt(120.dp) { sc -> WatchClockFace(sc, clockText()) }
-                Text(s.watchName ?: stringResource(R.string.watch_none), Modifier.padding(top = 12.dp), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = C.text)
+                Text(watchName ?: stringResource(R.string.watch_none), Modifier.padding(top = 12.dp), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = C.text)
                 val (status, color) = watchStatus(link)
                 Text(status, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = color)
                 val battery by Hub.battery.collectAsState()
@@ -233,19 +236,20 @@ fun WatchScreen(nav: Nav) {
             GroupCard {
                 ActionRow(stringResource(R.string.common_send_test), Ic.Send, { Setup.sendTest(ctx) }, enabled = link.subscribed)
                 RowDivider()
-                ActionRow(stringResource(R.string.common_reconnect), Ic.Refresh, { Hub.service?.link?.restart() ?: Hub.startService(ctx) }, enabled = s.watchAddress != null)
-                if (s.watchAddress != null && !associated) {
+                ActionRow(stringResource(R.string.common_reconnect), Ic.Refresh, { Hub.service?.link?.restart() ?: Hub.startService(ctx) }, enabled = watchAddress != null)
+                if (watchAddress != null && !associated) {
                     RowDivider()
                     ActionRow(stringResource(R.string.watch_associate), Ic.Watch, { actions.associate(s.watchAddress!!) })
                 }
             }
-            if (!associated && s.watchAddress != null) {
+            if (!associated && watchAddress != null) {
                 Footnote(stringResource(R.string.watch_associate_hint))
             }
             SectionHeader(stringResource(R.string.watch_other))
         }
         item {
             GroupCard {
+                version
                 when {
                     !hasBt -> ActionRow(stringResource(R.string.watch_search), Ic.Search, actions.requestPermissions)
                     watches.isEmpty() -> Text(
