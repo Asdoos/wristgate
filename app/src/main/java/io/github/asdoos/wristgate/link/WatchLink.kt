@@ -209,7 +209,7 @@ class WatchLink(context: Context, private val listener: Listener) {
             val call = n.category == Gncs.CAT_INCOMING_CALL
             if (call) ringing[n.id] = SystemClock.elapsedRealtime()
             if (ready && subscribed) {
-                Log.d(TAG, "→ watch #${n.id} [${n.category}] ${n.title}")
+                Log.d(TAG, "→ watch #${n.id} [${n.category}]")
                 if (call) log("Announcing call ${n.id} to the watch")
                 gncs.post(n)
             } else if (call) {
