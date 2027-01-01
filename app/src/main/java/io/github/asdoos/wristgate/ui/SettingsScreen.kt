@@ -54,12 +54,13 @@ fun SettingsScreen(nav: Nav) {
     val appVersion = remember {
         runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: ""
     }
-    version // read so the switches follow every change
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp)) {
         item {
             LargeTitle(stringResource(R.string.tab_settings))
             GroupCard {
+                // Preference getters are not Compose state. Read the version in the scopes that use them.
+                version
                 val (status, color) = watchStatus(link)
                 NavRow(
                     s.watchName ?: stringResource(R.string.common_choose_watch), { nav.push("watch") }, subtitle = status, subtitleColor = color,
@@ -70,10 +71,12 @@ fun SettingsScreen(nav: Nav) {
             }
         }
         item {
+            val onlyWhenLocked = remember(version) { s.onlyWhenLocked }
             SectionHeader(stringResource(R.string.common_when))
             GroupCard {
+                version
                 SwitchRow(
-                    stringResource(R.string.set_only_locked), s.onlyWhenLocked, { s.onlyWhenLocked = it },
+                    stringResource(R.string.set_only_locked), onlyWhenLocked, { s.onlyWhenLocked = it },
                     leading = { IconTile(Ic.Lock, TileColors.slate) },
                 )
                 RowDivider(TileInset)
@@ -95,13 +98,14 @@ fun SettingsScreen(nav: Nav) {
                 )
             }
             Footnote(
-                if (s.onlyWhenLocked) stringResource(R.string.set_when_on)
+                if (onlyWhenLocked) stringResource(R.string.set_when_on)
                 else stringResource(R.string.set_when_off),
             )
         }
         item {
             SectionHeader(stringResource(R.string.common_on_watch))
             GroupCard {
+                version
                 SwitchRow(
                     stringResource(R.string.set_app_names), s.appNameInTitle, { s.appNameInTitle = it }, subtitle = stringResource(R.string.set_app_names_sub),
                     leading = { IconTile(Ic.Type, TileColors.blue) },
@@ -127,6 +131,7 @@ fun SettingsScreen(nav: Nav) {
         item {
             SectionHeader(stringResource(R.string.set_smart))
             GroupCard {
+                version
                 val blocked = s.aiBlockedCategories
                 SwitchRow(
                     stringResource(R.string.set_ads), blocked.containsAll(AD_CATEGORIES),
