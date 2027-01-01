@@ -31,10 +31,15 @@ class GncsServer(
     private val appLabel: (String) -> String,
     private val log: (String) -> Unit,
     private val onAction: (WatchNotification, Int, String?) -> Unit,
+    /** The notification is unknown right now but about to be sent again (a call after reconnecting). */
+    private val isExpected: (Int) -> Boolean = { false },
 ) {
+    /** [callId]: set if this is the content of an incoming call, for the connection log. */
+    private class Upload(val data: ByteArray, val callId: Int?)
+
     private val store = LinkedHashMap<Int, WatchNotification>()
-    private val pendingUploads = ArrayDeque<ByteArray>()
-    private var upload: ByteArray? = null
+    private val pendingUploads = ArrayDeque<Upload>()
+    private var upload: Upload? = null
     private var uploadOffset = 0
     private var uploadCrc = 0
 
@@ -43,6 +48,8 @@ class GncsServer(
     fun get(id: Int): WatchNotification? = store[id]
 
     fun post(n: WatchNotification) {
+        // the same call can arrive twice around a reconnect; announcing it again could ring again
+        if (n.category == Gncs.CAT_INCOMING_CALL && store[n.id] == n) return
         val isUpdate = store.remove(n.id) != null
         store[n.id] = n
         while (store.size > MAX_STORED) {
@@ -78,6 +85,14 @@ class GncsServer(
         )
     }
 
+    private fun sendRemoved(id: Int) {
+        send(
+            Gfdi.Writer(Gfdi.NOTIFICATION_UPDATE)
+                .u8(Gncs.UPDATE_REMOVE).u8(Gncs.EVENT_FLAGS).u8(Gncs.CAT_OTHER).u8(0).u32(id).u8(0)
+                .build()
+        )
+    }
+
     // ---- requests from the watch ---------------------------------------------------------------
 
     fun onControl(r: Gfdi.Reader) {
@@ -101,9 +116,13 @@ class GncsServer(
                 val n = store[id]
                 if (n == null) {
                     log("Watch asks for unknown notification $id")
+                    // like Garmin Connect: tell the watch that it is gone
+                    if (!isExpected(id)) sendRemoved(id)
                     return
                 }
-                startUpload(encodeAttributes(n, attrs))
+                val callId = id.takeIf { n.category == Gncs.CAT_INCOMING_CALL }
+                if (callId != null) log("Watch asks for call $id")
+                startUpload(encodeAttributes(n, attrs), callId)
             }
             Gncs.CMD_GET_APP_ATTRIBUTES -> {
                 val app = r.zstr()
@@ -138,7 +157,7 @@ class GncsServer(
             }
             else -> {
                 ackControl()
-                log("Unbekannter GNCS-Befehl $cmd")
+                log("Unknown GNCS command $cmd")
             }
         }
     }
@@ -206,8 +225,8 @@ class GncsServer(
         return o.toByteArray()
     }
 
-    private fun startUpload(data: ByteArray) {
-        pendingUploads.addLast(data)
+    private fun startUpload(data: ByteArray, callId: Int? = null) {
+        pendingUploads.addLast(Upload(data, callId))
         if (upload == null) startNextUpload()
     }
 
@@ -220,8 +239,10 @@ class GncsServer(
     }
 
     private fun sendNextChunk() {
-        val data = upload ?: return
+        val current = upload ?: return
+        val data = current.data
         if (uploadOffset >= data.size) {
+            current.callId?.let { log("Watch received call $it") }
             upload = null
             startNextUpload()
             return

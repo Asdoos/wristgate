@@ -122,10 +122,23 @@ class RulesTest {
     @Test
     fun duplicateFilterWindow() {
         val f = DuplicateFilter()
-        assertFalse(f.isDuplicate("a", "t", "m", 0, 60_000))
-        assertTrue(f.isDuplicate("a", "t", "m", 30_000, 60_000))
-        assertFalse(f.isDuplicate("a", "t", "other", 30_000, 60_000))
-        assertFalse(f.isDuplicate("a", "t", "m", 200_000, 60_000)) // expired
+        assertFalse(f.isDuplicate("k1", "a", "t", "m", 0, 60_000))
+        assertTrue(f.isDuplicate("k1", "a", "t", "m", 30_000, 60_000))
+        assertFalse(f.isDuplicate("k1", "a", "t", "other", 30_000, 60_000))
+        assertFalse(f.isDuplicate("k1", "a", "t", "m", 200_000, 60_000)) // expired
+    }
+
+    @Test
+    fun removedNotificationIsNoDuplicate() {
+        val f = DuplicateFilter()
+        // an app replaces its notification with an identical one, e.g. a second calendar reminder
+        assertFalse(f.isDuplicate("k1", "a", "t", "m", 0, 60_000))
+        f.forget("k1")
+        assertFalse(f.isDuplicate("k1", "a", "t", "m", 1_000, 60_000))
+        // a repeat that was skipped goes away: the first one is still on the watch
+        assertTrue(f.isDuplicate("k2", "a", "t", "m", 2_000, 60_000))
+        f.forget("k2")
+        assertTrue(f.isDuplicate("k3", "a", "t", "m", 3_000, 60_000))
     }
 
     @Test

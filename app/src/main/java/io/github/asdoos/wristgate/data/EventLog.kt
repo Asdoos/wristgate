@@ -142,7 +142,7 @@ class EventLog {
     companion object {
         const val TAG = "Wristgate"
         private const val MAX_ENTRIES = 500
-        private const val MAX_LINK = 100
+        private const val MAX_LINK = 300
         private const val KEEP_MS = 30L * 24 * 60 * 60_000
         private const val KEEP_ROWS = 5000
     }
