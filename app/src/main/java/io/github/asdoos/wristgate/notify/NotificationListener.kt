@@ -324,7 +324,7 @@ class NotificationListener : NotificationListenerService() {
         if (p.call == null && cfg.dedupe &&
             duplicates.isDuplicate(p.key, n.app, n.title, n.message, System.currentTimeMillis(), cfg.dedupeWindowMs)
         ) {
-            Hub.log.add(p.pkg, p.appLabel, p.title, Outcome.DROPPED, "doppelt")
+            Hub.log.add(p.pkg, p.appLabel, p.title, Outcome.DROPPED, "duplicate")
             return
         }
         if (p.call == null) {
