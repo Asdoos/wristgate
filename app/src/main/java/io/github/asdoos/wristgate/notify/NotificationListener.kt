@@ -13,7 +13,9 @@ package io.github.asdoos.wristgate.notify
 
 import android.app.KeyguardManager
 import android.app.Notification
+import android.app.NotificationManager
 import android.app.RemoteInput
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
@@ -58,6 +60,9 @@ class NotificationListener : NotificationListenerService() {
     /** Notification key → number of the latest post whose decision is still open. */
     private val deciding = ConcurrentHashMap<String, Long>()
     private val decisions = AtomicLong()
+
+    /** Call notifications that had a call type before: without one they are ending, not unknown. */
+    private val typedCalls = ConcurrentHashMap.newKeySet<String>()
     private val duplicates = DuplicateFilter()
     private val pauses = PauseTracker()
     private val timer = Handler(Looper.getMainLooper())
@@ -76,10 +81,53 @@ class NotificationListener : NotificationListenerService() {
         } catch (e: Exception) {
             Log.d(TAG, "Existing notifications not readable: $e")
         }
+        // a call may have started or ended while Android had us disconnected
+        syncCalls()
     }
 
     override fun onListenerDisconnected() {
         if (Hub.listener === this) Hub.listener = null
+        val me = ComponentName(this, NotificationListener::class.java)
+        if (getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(me)) {
+            Hub.log.link("Android disconnected the notification access, asking for it again")
+            try {
+                requestRebind(me)
+            } catch (e: RuntimeException) {
+                Hub.log.link("Notification access cannot be requested again: ${e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    /** The watch started a new session. Called on the link thread. */
+    fun onWatchSession() {
+        timer.post { syncCalls() }
+    }
+
+    /**
+     * Brings the watch in line with the calls that ring right now: sends those it does not have
+     * (anymore) and takes off the ones that ended unnoticed. Works on the notifications that exist
+     * at this moment, so a call that is already over never rings afterwards.
+     */
+    private fun syncCalls() {
+        if (Hub.listener !== this) return
+        val ringing = try {
+            val ranking = currentRanking
+            activeNotifications.orEmpty()
+                .filter { it.packageName != packageName && it.notification.category == Notification.CATEGORY_CALL }
+                .map { sbn -> NotificationParser.parse(this, sbn, Ranking().takeIf { ranking.getRanking(sbn.key, it) }) }
+                .filter { it.call?.isIncoming == true }
+        } catch (e: Exception) {
+            Hub.log.link("Calls in progress not readable: ${e.javaClass.simpleName}")
+            return
+        }
+        for ((key, id) in Hub.calls.endAllExcept(ringing.map { it.key }.toSet())) {
+            ids.remove(key)
+            lastContent.remove(key)
+            calls.remove(id)
+            sources.remove(id)
+            Hub.remove(id)
+        }
+        ringing.filter { Hub.calls.needsSending(it.key, Hub.watchSession) }.forEach(::handlePosted)
     }
 
     override fun onDestroy() {
@@ -105,12 +153,16 @@ class NotificationListener : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         deciding.remove(sbn.key)
         lastContent.remove(sbn.key)
+        duplicates.forget(sbn.key)
         if (pauses.cancelForNotification(sbn.key) > 0) {
             val label = NotificationParser.appLabel(this, sbn.packageName)
             Hub.log.add(sbn.packageName, label, "", Outcome.DROPPED, "summary dropped: read on phone")
         }
-        val id = ids.remove(sbn.key) ?: return
-        if (calls.remove(id) != null) Log.d(TAG, "Call notification removed: ${sbn.key}")
+        typedCalls.remove(sbn.key)
+        Hub.calls.forgetReason(sbn.key)
+        val callId = Hub.calls.ended(sbn.key)
+        val id = ids.remove(sbn.key) ?: callId ?: return
+        if (calls.remove(id) != null) Log.d(TAG, "Call notification removed: ${sbn.packageName}")
         sources.remove(id)
         Hub.remove(id)
     }
@@ -209,11 +261,12 @@ class NotificationListener : NotificationListenerService() {
     }
 
     private fun act(p: ParsedNotification, cfg: RuleConfig, decision: Decision) {
+        if (p.call != null) typedCalls += p.key
         if (p.category == Notification.CATEGORY_CALL) {
             Log.d(
                 TAG,
-                "Call notification ${p.key}: type ${p.call?.type}, ongoing=${p.isOngoing}, " +
-                    "answer=${p.call?.answer != null}, decline=${p.call?.decline != null} → $decision",
+                "Call notification from ${p.pkg}: type ${p.call?.type}, ongoing=${p.isOngoing}, " +
+                    "answer=${p.call?.answer != null}, decline=${p.call?.decline != null} → ${decision::class.simpleName}",
             )
         }
         if (p.call == null && decision != Decision.Ignore && decision != Decision.RemoveCall) {
@@ -223,31 +276,55 @@ class NotificationListener : NotificationListenerService() {
         }
         when (decision) {
             Decision.Ignore -> Unit
-            is Decision.Drop -> Hub.log.add(p.pkg, p.appLabel, p.title, Outcome.DROPPED, decision.reason)
+            is Decision.Drop -> if (p.call == null || Hub.calls.isNewReason(p.key, decision.reason)) {
+                Hub.log.add(p.pkg, p.appLabel, p.title, Outcome.DROPPED, decision.reason)
+            }
             Decision.RemoveCall -> {
+                noteUnrecognized(p)
                 lastContent.remove(p.key)
-                ids.remove(p.key)?.let {
+                val callId = Hub.calls.ended(p.key)
+                (ids.remove(p.key) ?: callId)?.let {
                     calls.remove(it)
+                    sources.remove(it)
                     Hub.remove(it)
+                    // the next call may use the same notification
+                    Hub.calls.forgetReason(p.key)
                 }
             }
             Decision.Send -> send(p, cfg)
         }
     }
 
+    /** Calls that might be ringing but do not say so: they stay away, but not silently. */
+    private fun noteUnrecognized(p: ParsedNotification) {
+        val reason = when {
+            p.call?.type == Notification.CallStyle.CALL_TYPE_SCREENING -> CALL_SCREENED
+            p.call == null && p.key !in typedCalls -> CALL_UNTYPED
+            else -> return
+        }
+        if (Hub.calls.isNewReason(p.key, reason)) Hub.log.add(p.pkg, p.appLabel, p.title, Outcome.DROPPED, reason)
+    }
+
     private fun send(p: ParsedNotification, cfg: RuleConfig) {
         val hash = Forwarder.contentHash(p)
-        if (lastContent.put(p.key, hash) == hash) return // re-posted without visible change
+        // re-posted without visible change; a call still has to reach a new watch session
+        if (lastContent.put(p.key, hash) == hash &&
+            (p.call == null || !Hub.calls.needsSending(p.key, Hub.watchSession))
+        ) {
+            val id = ids[p.key]
+            if (id != null && p.call != null) calls[id] = p.call // its buttons may be new
+            return
+        }
 
         // Changed content (e.g. a new chat message) becomes a new watch notification, so the
         // watch alerts again. A ringing call keeps its id.
-        val old = ids[p.key]
+        val old = ids[p.key] ?: Hub.calls.id(p.key)
         val id = if (old != null && p.call != null) old else nextId.incrementAndGet()
         val n = Forwarder.toWatch(p, id, cfg.appNameInTitle, defaultSms, Hub.settings.aiSummaries, Hub.settings.aiSmartReplies, watchTexts)
         if (p.call == null && cfg.dedupe &&
-            duplicates.isDuplicate(n.app, n.fullTitle, n.message, System.currentTimeMillis(), cfg.dedupeWindowMs)
+            duplicates.isDuplicate(p.key, n.app, n.fullTitle, n.message, System.currentTimeMillis(), cfg.dedupeWindowMs)
         ) {
-            Hub.log.add(p.pkg, p.appLabel, p.title, Outcome.DROPPED, "doppelt")
+            Hub.log.add(p.pkg, p.appLabel, p.title, Outcome.DROPPED, "duplicate")
             return
         }
         if (p.call == null) {
@@ -261,7 +338,7 @@ class NotificationListener : NotificationListenerService() {
                 return
             }
         }
-        deliver(p, n, old, if (p.call != null) "call sent to watch" else "sent to watch")
+        deliver(p, n, old, "sent to watch")
     }
 
     private fun deliver(p: ParsedNotification, plain: WatchNotification, old: Int?, plainReason: String) {
@@ -275,9 +352,26 @@ class NotificationListener : NotificationListenerService() {
         ids[p.key] = n.id
         sources[n.id] = p
         if (sources.size > MAX_SOURCES) sources.keys.sorted().take(sources.size - MAX_SOURCES).forEach { sources.remove(it) }
-        p.call?.let { calls[n.id] = it }
+        if (p.call != null) {
+            deliverCall(p, p.call, n)
+            return
+        }
         Hub.post(this, n)
-        Hub.log.add(p.pkg, p.appLabel, p.call?.caller ?: n.fullTitle, Outcome.SENT, reason)
+        Hub.log.add(p.pkg, p.appLabel, n.fullTitle, Outcome.SENT, reason)
+    }
+
+    private fun deliverCall(p: ParsedNotification, call: CallInfo, n: WatchNotification) {
+        val session = Hub.watchSession
+        val again = Hub.calls.id(p.key) != null && Hub.calls.needsSending(p.key, session)
+        calls[n.id] = call
+        Hub.calls.handedOver(p.key, n.id, session)
+        Hub.post(this, n)
+        val (outcome, reason) = when {
+            session == 0 -> Outcome.HELD to CALL_WAITING
+            again -> Outcome.SENT to CALL_PASSED_LATE
+            else -> Outcome.SENT to CALL_PASSED
+        }
+        if (Hub.calls.isNewReason(p.key, reason)) Hub.log.add(p.pkg, p.appLabel, call.caller, outcome, reason)
     }
 
     /**
@@ -404,9 +498,16 @@ class NotificationListener : NotificationListenerService() {
         return true
     }
 
-    private companion object {
-        const val MAX_SOURCES = 200
-        const val TAG = "Wristgate"
-        val TIME = SimpleDateFormat("HH:mm", Locale.GERMANY)
+    companion object {
+        // history reasons for calls, explained in data/Explain.kt
+        const val CALL_PASSED = "call passed to watch"
+        const val CALL_PASSED_LATE = "call passed to watch after reconnecting"
+        const val CALL_WAITING = "call waits for the watch"
+        const val CALL_SCREENED = "call is being screened"
+        const val CALL_UNTYPED = "call without type"
+
+        private const val MAX_SOURCES = 200
+        private const val TAG = "Wristgate"
+        private val TIME = SimpleDateFormat("HH:mm", Locale.GERMANY)
     }
 }

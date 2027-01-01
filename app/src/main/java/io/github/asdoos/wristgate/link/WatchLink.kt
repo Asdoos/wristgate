@@ -30,6 +30,8 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.Log
+import io.github.asdoos.wristgate.R
+import io.github.asdoos.wristgate.gncs.Gncs
 import io.github.asdoos.wristgate.gncs.GncsServer
 import io.github.asdoos.wristgate.gncs.Transfers
 import io.github.asdoos.wristgate.gncs.WatchNotification
@@ -37,6 +39,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Our own Multi-Link client next to Garmin Connect: registers a GFDI handle on a free Multi-Link
@@ -52,6 +55,9 @@ class WatchLink(context: Context, private val listener: Listener) {
         fun onState(state: State, subscribed: Boolean, watchName: String?)
         fun onAction(n: WatchNotification, action: Int, text: String?)
 
+        /** The watch takes notifications from us in a new, empty session (> 0), or the session ended (0). */
+        fun onSession(session: Int)
+
         /** Encoded picture of watch notification [id] for a MediaRequest, or null. */
         fun picture(id: Int, width: Int, maxBytes: Int, quality: Int, jpeg: Boolean): ByteArray?
 
@@ -62,7 +68,7 @@ class WatchLink(context: Context, private val listener: Listener) {
 
     private val ctx = context.applicationContext
     private val h = Handler(HandlerThread("watch-link").apply { start() }.looper)
-    private val gncs = GncsServer(::sendGfdi, ::appLabel, ::log) { n, a, t -> listener.onAction(n, a, t) }
+    private val gncs = GncsServer(::sendGfdi, ::appLabel, ::log, { n, a, t -> listener.onAction(n, a, t) }, ::isRinging)
 
     private var address: String? = null
     private var gatt: BluetoothGatt? = null
@@ -97,10 +103,24 @@ class WatchLink(context: Context, private val listener: Listener) {
     private val ops = ArrayDeque<() -> Unit>()
     private var opBusy = false
     private val opTimeout = Runnable {
-        log("GATT-Operation ohne Antwort, mache weiter")
+        log("No answer to a GATT operation, carrying on")
         opDone()
     }
-    private val reconnect = Runnable { if (address != null && gatt == null) openGatt() }
+
+    /** Ids of calls that ring on the phone → when they were posted (elapsed realtime). */
+    private val ringing = HashMap<Int, Long>()
+
+    /** The watch refused us: wait out the retry delay even if a call comes in. */
+    private var refused = false
+    private var reconnectDue = 0L
+    private val reconnect = Runnable {
+        if (address != null && gatt == null) {
+            // Handler delays stand still while the phone sleeps
+            val late = SystemClock.elapsedRealtime() - reconnectDue
+            if (late > LATE_MS) log("Reconnecting ${late / 1000} s late, the phone was asleep")
+            openGatt()
+        }
+    }
     private var batteryLogged = false
 
     /** Last workout state the watch reported, and when (elapsed realtime). */
@@ -147,7 +167,7 @@ class WatchLink(context: Context, private val listener: Listener) {
             h.removeCallbacks(watchdog)
             val g = gatt
             if (g != null && handle > 0 && tx != null) {
-                log("Melde GFDI-Handle $handle ab")
+                log("Closing GFDI handle $handle")
                 writeTx(mlCmd(ML_CLOSE_HANDLE_REQ, SVC_GFDI, byteArrayOf(handle.toByte())))
                 enqueue {
                     closeGatt()
@@ -186,9 +206,20 @@ class WatchLink(context: Context, private val listener: Listener) {
 
     fun post(n: WatchNotification) {
         h.post {
+            val call = n.category == Gncs.CAT_INCOMING_CALL
+            if (call) ringing[n.id] = SystemClock.elapsedRealtime()
             if (ready && subscribed) {
-                Log.d(TAG, "→ watch #${n.id} [${n.category}] ${n.fullTitle}")
+                Log.d(TAG, "→ watch #${n.id} [${n.category}]")
+                if (call) log("Announcing call ${n.id} to the watch")
                 gncs.post(n)
+            } else if (call) {
+                // not queued: once the watch is ready, the listener sends the calls that still ring
+                log("Call ${n.id} while the watch is not ready ($state)")
+                if (address != null && gatt == null && !refused) {
+                    log("Reconnecting now because of the call")
+                    h.removeCallbacks(reconnect)
+                    openGatt()
+                }
             } else {
                 pending.removeAll { it.second.id == n.id }
                 pending.addLast(System.currentTimeMillis() to n)
@@ -201,6 +232,7 @@ class WatchLink(context: Context, private val listener: Listener) {
     fun remove(id: Int) {
         h.post {
             Log.d(TAG, "× watch #$id")
+            ringing.remove(id)
             pending.removeAll { it.second.id == id }
             if (ready && subscribed) gncs.remove(id)
         }
@@ -268,11 +300,23 @@ class WatchLink(context: Context, private val listener: Listener) {
         if (address != null) {
             setState(State.WAITING)
             h.removeCallbacks(reconnect)
-            h.postDelayed(reconnect, delayMs)
+            refused = delayMs >= LONG_RETRY_MS
+            val delay = reconnectDelay(delayMs, ringing.keys.toList().any(::isRinging))
+            reconnectDue = SystemClock.elapsedRealtime() + delay
+            h.postDelayed(reconnect, delay)
         }
     }
 
+    /** Limited in time, in case the end of a call was missed. */
+    private fun isRinging(id: Int): Boolean {
+        val since = ringing[id] ?: return false
+        if (SystemClock.elapsedRealtime() - since < MAX_RINGING_MS) return true
+        ringing.remove(id)
+        return false
+    }
+
     private fun resetSession() {
+        if (subscribed) listener.onSession(0)
         rx = null
         tx = null
         handle = -1
@@ -435,7 +479,7 @@ class WatchLink(context: Context, private val listener: Listener) {
         val m = try {
             Gfdi.Reader.parse(raw)
         } catch (e: IllegalArgumentException) {
-            log("Defekte GFDI-Nachricht: ${e.message}")
+            log("Broken GFDI message: ${e.message}")
             return
         }
         try {
@@ -519,6 +563,7 @@ class WatchLink(context: Context, private val listener: Listener) {
                     log(if (enable) "Watch subscribed to notifications" else "Watch hands notifications to Garmin Connect")
                     if (!enable) gncs.reset()
                     setState(state)
+                    listener.onSession(if (enable) sessions.incrementAndGet() else 0)
                     if (enable) flushPending()
                 }
             }
@@ -819,7 +864,7 @@ class WatchLink(context: Context, private val listener: Listener) {
         listener.onState(s, s == State.READY && subscribed, watchName)
     }
 
-    private fun appLabel(pkg: String): String = if (pkg.startsWith("com.garmin.gncs.")) "Telefon" else try {
+    private fun appLabel(pkg: String): String = if (pkg.startsWith("com.garmin.gncs.")) ctx.getString(R.string.watch_phone_app) else try {
         val pm = ctx.packageManager
         pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
     } catch (e: Exception) {
@@ -830,6 +875,9 @@ class WatchLink(context: Context, private val listener: Listener) {
 
     companion object {
         private const val TAG = "Wristgate"
+
+        /** Counts across restarts of the service, so a session number never repeats. */
+        private val sessions = AtomicInteger()
 
         // protobuf field numbers (Gadgetbridge's gdi_smart / gdi_gncs / gdi_data_transfer protos)
         private const val SMART_DATA_TRANSFER = 7
@@ -884,11 +932,18 @@ class WatchLink(context: Context, private val listener: Listener) {
         private const val RETRY_DELAY_MS = 5_000L
         private const val RECONNECT_DELAY_MS = 2_000L
         private const val LONG_RETRY_MS = 60_000L
+        private const val CALL_RETRY_MS = 500L
+        private const val MAX_RINGING_MS = 2 * 60_000L
+        private const val LATE_MS = 3_000L
         private const val BATTERY_POLL_MS = 15 * 60_000L
         const val WORKOUT_FRESH_MS = 15_000L
         private const val WORKOUT_TIMEOUT_MS = 2_000L
         private const val MAX_PENDING = 20
         private const val PENDING_MAX_AGE_MS = 5 * 60_000L
+
+        /** Hurry while a call rings, unless the watch refused us. */
+        internal fun reconnectDelay(delayMs: Long, callRinging: Boolean): Long =
+            if (callRinging && delayMs < LONG_RETRY_MS) minOf(delayMs, CALL_RETRY_MS) else delayMs
 
         private fun mlCmd(type: Int, service: Int, extra: ByteArray?): ByteArray {
             val b = ByteBuffer.allocate(12 + (extra?.size ?: 0)).order(ByteOrder.LITTLE_ENDIAN)

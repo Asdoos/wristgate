@@ -142,7 +142,7 @@ class ForwarderTest {
         val f = DuplicateFilter()
         fun dup(title: String): Boolean {
             val n = Forwarder.toWatch(parsed(title = title), 1, true)
-            return f.isDuplicate(n.app, n.fullTitle, n.message, 0, 60_000)
+            return f.isDuplicate("key $title", n.app, n.fullTitle, n.message, 0, 60_000)
         }
         assertFalse(dup("Dentist"))
         assertFalse(dup("Standup"))

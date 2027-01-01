@@ -13,6 +13,7 @@ package io.github.asdoos.wristgate.data
 
 import androidx.annotation.StringRes
 import io.github.asdoos.wristgate.R
+import io.github.asdoos.wristgate.notify.NotificationListener
 import io.github.asdoos.wristgate.rules.Rules
 
 /**
@@ -80,6 +81,10 @@ object Explain {
 
     private fun sent(reason: String): Explanation {
         if (reason.startsWith("self test") || reason.startsWith("test")) return Explanation(Kind.WATCH, res(R.string.ex_test))
+        if (reason == NotificationListener.CALL_PASSED) return Explanation(Kind.WATCH, res(R.string.ex_call_passed))
+        if (reason == NotificationListener.CALL_PASSED_LATE) {
+            return Explanation(Kind.WATCH, res(R.string.ex_call_late), res(R.string.ex_call_late_why))
+        }
         val parts = buildList {
             when {
                 reason.startsWith("call") -> add(res(R.string.ex_call))
@@ -120,6 +125,12 @@ object Explain {
             )
             reason == "duplicate" -> Explanation(Kind.KEPT, kept(res(R.string.ex_duplicate)), res(R.string.ex_duplicate_why))
             reason == "calls are off" -> Explanation(Kind.KEPT, kept(res(R.string.ex_calls_off)), res(R.string.ex_calls_off_why))
+            reason == NotificationListener.CALL_SCREENED -> Explanation(
+                Kind.KEPT, kept(res(R.string.ex_call_screened)), res(R.string.ex_call_screened_why),
+            )
+            reason == NotificationListener.CALL_UNTYPED -> Explanation(
+                Kind.KEPT, kept(res(R.string.ex_call_untyped)), res(R.string.ex_call_untyped_why, app),
+            )
             reason == Rules.WORKOUT -> Explanation(
                 Kind.KEPT, kept(res(R.string.ex_workout)), res(R.string.ex_workout_why, app), Fix.BypassWorkout(pkg),
             )
@@ -156,6 +167,9 @@ object Explain {
     }
 
     private fun held(reason: String): Explanation {
+        if (reason == NotificationListener.CALL_WAITING) {
+            return Explanation(Kind.HELD, res(R.string.ex_call_waiting), res(R.string.ex_call_waiting_why))
+        }
         val m = PAUSE_HELD.find(reason)
         return Explanation(
             Kind.HELD,

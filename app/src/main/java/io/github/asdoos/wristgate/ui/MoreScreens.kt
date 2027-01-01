@@ -150,27 +150,30 @@ fun WorkoutScreen(nav: Nav) {
     val s = Hub.settings
     val version by s.version.collectAsState()
     val seen by s.apps.collectAsState()
+    val workoutFilter = remember(version) { s.workoutFilter }
     val apps = remember(version, seen) { seen.filter { s.isAppEnabled(it.pkg) }.sortedBy { it.label.lowercase() } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
         item {
             BackLink(nav.backLabel) { nav.pop() }
             LargeTitle(stringResource(R.string.common_workout))
             GroupCard {
+                version
                 SwitchRow(
-                    stringResource(R.string.workout_filter), s.workoutFilter, { s.workoutFilter = it },
+                    stringResource(R.string.workout_filter), workoutFilter, { s.workoutFilter = it },
                     subtitle = stringResource(R.string.workout_filter_sub),
                 )
-                if (s.workoutFilter) {
+                if (workoutFilter) {
                     RowDivider()
                     SwitchRow(stringResource(R.string.workout_calls), s.workoutAllowsCalls, { s.workoutAllowsCalls = it })
                 }
             }
             Footnote(stringResource(R.string.workout_hint))
         }
-        if (s.workoutFilter) {
+        if (workoutFilter) {
             item {
                 SectionHeader(stringResource(R.string.workout_apps))
                 GroupCard {
+                    version
                     if (apps.isEmpty()) {
                         Text(stringResource(R.string.workout_no_apps), Modifier.padding(16.dp), fontSize = 15.sp, color = C.secondary)
                     }
@@ -458,7 +461,6 @@ fun AdvancedScreen(nav: Nav) {
     val linkLog by Hub.log.link.collectAsState()
     val ai by Hub.ai.collectAsState()
     var confirmClear by remember { mutableStateOf(false) }
-    version
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
         item {
@@ -481,6 +483,7 @@ fun AdvancedScreen(nav: Nav) {
             SectionHeader(stringResource(R.string.common_dedupe))
             GroupCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    version
                     Text(stringResource(R.string.adv_dedupe_text), fontSize = 15.sp, color = C.text)
                     Segmented(listOf(1, 5, 15, 60).map { it to minutesText(it) }, s.dedupeMinutes, { s.dedupeMinutes = it }, enabled = s.dedupe)
                 }
@@ -488,6 +491,7 @@ fun AdvancedScreen(nav: Nav) {
 
             SectionHeader(stringResource(R.string.adv_classification))
             GroupCard {
+                version
                 val blocked = s.aiBlockedCategories
                 listOf("promotions", "recs", "news", "social").forEachIndexed { i, c ->
                     if (i > 0) RowDivider()

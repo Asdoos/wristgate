@@ -113,6 +113,7 @@
     <string name="apps_calls_sub">Annehmen und ablehnen auf der Uhr</string>
     <string name="apps_switch_desc">%1$s auf die Uhr</string>
     <string name="apps_last">Zuletzt %1$s</string>
+    <string name="apps_never">Noch keine Benachrichtigungen</string>
     <string name="apps_at_most">höchstens alle %1$d Min.</string>
     <string name="apps_also_in_use">auch am Handy</string>
     <string name="apps_also_quiet">auch in Ruhezeiten</string>
@@ -175,6 +176,15 @@
     <string name="ex_in_use_why">Du hattest das Handy gerade in der Hand. Dann bleibt alles dort, damit die Uhr nicht unnötig vibriert.</string>
     <string name="ex_duplicate">Schon gezeigt</string>
     <string name="ex_duplicate_why">Genau diese Meldung war gerade erst auf der Uhr.</string>
+    <string name="ex_call_passed">Anruf an die Uhr übergeben</string>
+    <string name="ex_call_late">Anruf nach Neuverbinden an die Uhr übergeben</string>
+    <string name="ex_call_late_why">Die Verbindung zur Uhr war unterbrochen. Das Handy hat danach noch geklingelt, deshalb wurde der Anruf dann gesendet.</string>
+    <string name="ex_call_waiting">Anruf · Uhr nicht verbunden</string>
+    <string name="ex_call_waiting_why">Die Uhr war nicht bereit, als der Anruf kam. Klingelt das Handy noch, wenn sie wieder da ist, wird der Anruf dann gesendet.</string>
+    <string name="ex_call_screened">Handy prüft den Anruf</string>
+    <string name="ex_call_screened_why">Die Telefon-App hat den Anrufer geprüft. Sobald das Handy klingelt, geht der Anruf an die Uhr.</string>
+    <string name="ex_call_untyped">Nicht als eingehender Anruf markiert</string>
+    <string name="ex_call_untyped_why">%1$s hat einen Anruf angezeigt, ohne zu sagen, ob er eingehend ist. Deshalb blieb er auf dem Handy.</string>
     <string name="ex_calls_off">Anrufe sind aus</string>
     <string name="ex_calls_off_why">Anrufe auf der Uhr sind in den Einstellungen ausgeschaltet.</string>
     <string name="ex_classified">Android erkennt %1$s</string>
@@ -373,6 +383,7 @@
     <string name="call_unknown">Anruf</string>
     <string name="watch_dismiss">Wegwischen</string>
     <string name="watch_reply">Antworten</string>
+    <string name="watch_phone_app">Telefon</string>
     <string name="watch_test">Test von %1$s</string>
     <string name="selftest_channel">Selbsttest</string>
     <string name="selftest_title">Wristgate-Test</string>

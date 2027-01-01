@@ -473,7 +473,10 @@ private fun ColumnScope.AppsStep(number: Int, total: Int, next: () -> Unit, dryR
             PrimaryButton(stringResource(R.string.common_next), {
                 if (!dryRun) {
                     s.forwardCalls = calls
-                    choice.forEach { (pkg, on) -> s.setAppEnabled(pkg, on) }
+                    choice.forEach { (pkg, on) ->
+                        s.setAppEnabled(pkg, on)
+                        if (on) s.addChosenApp(pkg, Setup.label(ctx, pkg))
+                    }
                 }
                 next()
             })

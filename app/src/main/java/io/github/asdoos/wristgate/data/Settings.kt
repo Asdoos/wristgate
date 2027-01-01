@@ -23,7 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** An app that has posted at least one notification. */
+/** An app in the list: it posted something, or was chosen in the setup ([count] 0, [lastSeen] 0). */
 data class SeenApp(val pkg: String, val label: String, val lastSeen: Long, val count: Int)
 
 /** Persistent settings (SharedPreferences). Thread-safe. */
@@ -320,6 +320,15 @@ class Settings(context: Context) {
         } else {
             list += SeenApp(pkg, label, now, 1)
         }
+        saveApps(list)
+    }
+
+    /** Lists an app chosen in the setup before it posted anything, so its settings can be opened right away. */
+    fun addChosenApp(pkg: String, label: String) {
+        if (_apps.value.none { it.pkg == pkg }) saveApps(_apps.value + SeenApp(pkg, label, lastSeen = 0, count = 0))
+    }
+
+    private fun saveApps(list: List<SeenApp>) {
         _apps.value = list
         val arr = JSONArray()
         list.forEach {
