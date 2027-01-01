@@ -112,4 +112,7 @@ data class WatchNotification(
     val conversationId: String = "",
     /** A picture is available; the watch asks for it with a protobuf MediaRequest. */
     val hasImage: Boolean = false,
-)
+) {
+    /** Title and subtitle in one line, for the history and for spotting duplicates. */
+    val fullTitle: String get() = if (subtitle.isEmpty()) title else "$title · $subtitle"
+}

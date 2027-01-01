@@ -207,7 +207,7 @@ class NotificationListener : NotificationListenerService() {
                 "summary".takeIf { summaryChanged },
                 "${Forwarder.smartReplyTexts(updated, true).size} reply suggestions".takeIf { repliesChanged },
             ).joinToString(" and ")
-            Hub.log.add(p.pkg, p.appLabel, n.title, Outcome.SENT, "$what added later")
+            Hub.log.add(p.pkg, p.appLabel, n.fullTitle, Outcome.SENT, "$what added later")
         }
     }
 
@@ -322,7 +322,7 @@ class NotificationListener : NotificationListenerService() {
         val id = if (old != null && p.call != null) old else nextId.incrementAndGet()
         val n = Forwarder.toWatch(p, id, cfg.appNameInTitle, defaultSms, Hub.settings.aiSummaries, Hub.settings.aiSmartReplies, watchTexts)
         if (p.call == null && cfg.dedupe &&
-            duplicates.isDuplicate(p.key, n.app, n.title, n.message, System.currentTimeMillis(), cfg.dedupeWindowMs)
+            duplicates.isDuplicate(p.key, n.app, n.fullTitle, n.message, System.currentTimeMillis(), cfg.dedupeWindowMs)
         ) {
             Hub.log.add(p.pkg, p.appLabel, p.title, Outcome.DROPPED, "duplicate")
             return
@@ -333,7 +333,7 @@ class NotificationListener : NotificationListenerService() {
             val held = pauses.offer(key, p, now, cfg.appRule(p.pkg).pauseMinutes * 60_000L)
             if (held is PauseTracker.Result.Held) {
                 val at = TIME.format(Date(held.dueAt))
-                Hub.log.add(p.pkg, p.appLabel, n.title, Outcome.HELD, "pause: held (${held.count}), summary at $at")
+                Hub.log.add(p.pkg, p.appLabel, n.fullTitle, Outcome.HELD, "pause: held (${held.count}), summary at $at")
                 if (held.isNew) timer.postDelayed({ flushPause(key) }, maxOf(0L, held.dueAt - now))
                 return
             }
@@ -357,7 +357,7 @@ class NotificationListener : NotificationListenerService() {
             return
         }
         Hub.post(this, n)
-        Hub.log.add(p.pkg, p.appLabel, n.title, Outcome.SENT, reason)
+        Hub.log.add(p.pkg, p.appLabel, n.fullTitle, Outcome.SENT, reason)
     }
 
     private fun deliverCall(p: ParsedNotification, call: CallInfo, n: WatchNotification) {
@@ -434,17 +434,17 @@ class NotificationListener : NotificationListenerService() {
             when (action) {
                 Gncs.ACTION_DISMISS -> {
                     cancelNotification(n.key)
-                    Hub.log.add(n.app, label, n.title, Outcome.ACTION, "dismissed on watch")
+                    Hub.log.add(n.app, label, n.fullTitle, Outcome.ACTION, "dismissed on watch")
                 }
                 Gncs.ACTION_ACCEPT_INCOMING_CALL -> {
                     val pi = calls[n.id]?.answer
                     pi?.send()
-                    Hub.log.add(n.app, label, n.title, Outcome.ACTION, if (pi != null) what else "$what not possible")
+                    Hub.log.add(n.app, label, n.fullTitle, Outcome.ACTION, if (pi != null) what else "$what not possible")
                 }
                 Gncs.ACTION_REJECT_INCOMING_CALL, Gncs.ACTION_REPLY_INCOMING_CALL -> {
                     val pi = calls[n.id]?.decline
                     pi?.send()
-                    Hub.log.add(n.app, label, n.title, Outcome.ACTION, if (pi != null) "call declined" else "$what not possible")
+                    Hub.log.add(n.app, label, n.fullTitle, Outcome.ACTION, if (pi != null) "call declined" else "$what not possible")
                 }
                 Gncs.ACTION_REPLY_MESSAGES -> {
                     val reply = sources[n.id]?.reply
@@ -454,7 +454,7 @@ class NotificationListener : NotificationListenerService() {
                         sendReply(reply, text) -> "reply sent: \"$text\""
                         else -> "reply not possible"
                     }
-                    Hub.log.add(n.app, label, n.title, Outcome.ACTION, result)
+                    Hub.log.add(n.app, label, n.fullTitle, Outcome.ACTION, result)
                 }
                 in Gncs.ACTION_CUSTOM_1..Gncs.ACTION_CUSTOM_5 -> {
                     val src = sources[n.id]
@@ -475,12 +475,12 @@ class NotificationListener : NotificationListenerService() {
                             else -> "reply not possible"
                         }
                     }
-                    Hub.log.add(n.app, label, n.title, Outcome.ACTION, result)
+                    Hub.log.add(n.app, label, n.fullTitle, Outcome.ACTION, result)
                 }
-                else -> Hub.log.add(n.app, label, n.title, Outcome.ACTION, "$what (not supported)")
+                else -> Hub.log.add(n.app, label, n.fullTitle, Outcome.ACTION, "$what (not supported)")
             }
         } catch (e: Exception) {
-            Hub.log.add(n.app, label, n.title, Outcome.ACTION, "$what failed: ${e.javaClass.simpleName}")
+            Hub.log.add(n.app, label, n.fullTitle, Outcome.ACTION, "$what failed: ${e.javaClass.simpleName}")
         }
     }
 
