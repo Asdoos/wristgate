@@ -24,6 +24,11 @@ class EventLogTest {
         assertEquals("DROPPED WhatsApp: … is not selected", line("\"Family\" is not selected"))
         assertEquals("DROPPED WhatsApp: quiet time …", line("quiet time \"Therapy\""))
         assertEquals("DROPPED WhatsApp: channel is off …", line("channel is off (chat_anna@example.com)"))
+        // the same reason for a summary that was held during a pause
+        assertEquals(
+            "DROPPED WhatsApp: summary dropped: channel is off …",
+            line("summary dropped: channel is off (chat_anna@example.com)"),
+        )
         assertEquals("ACTION WhatsApp: button … pressed", line("button \"Call Anna\" pressed", Outcome.ACTION))
         // quotes and line breaks inside the reply
         assertEquals("ACTION WhatsApp: reply sent: …", line("reply sent: \"she said \"yes\"\nsee you\"", Outcome.ACTION))

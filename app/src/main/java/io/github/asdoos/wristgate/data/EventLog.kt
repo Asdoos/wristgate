@@ -41,8 +41,9 @@ data class LogEntry(
 
     private companion object {
         // Everything quoted in a reason is private: chat names, replies, buttons, quiet times. Greedy,
-        // because a reply can contain quotes and line breaks itself. Channel ids can be email addresses.
-        val PRIVATE_TEXT = Regex("""".*"|(?<=^channel is off )\(.*\)""", RegexOption.DOT_MATCHES_ALL)
+        // because a reply can contain quotes and line breaks itself. Channel ids can be email addresses;
+        // that reason can also follow another one ("summary dropped: channel is off (…)").
+        val PRIVATE_TEXT = Regex("""".*"|(?<=channel is off )\(.*\)""", RegexOption.DOT_MATCHES_ALL)
     }
 }
 
