@@ -1,0 +1,1 @@
+Korrekturen: Eine wiederholte Erinnerung kommt wieder auf die Uhr, sobald die frühere weg ist. Schalter und Uhrenauswahl in den Einstellungen reagieren sofort. Im Setup gewählte Apps stehen gleich in der Liste. Mit „App-Namen zeigen“ ist der App-Name jetzt der Titel auf der Uhr, Chat oder Titel stehen darunter. Titel, Chats und Antworten landen nicht mehr im Android-Systemlog.

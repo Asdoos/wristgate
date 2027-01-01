@@ -1,0 +1,1 @@
+Fixes: a repeated reminder reaches the watch again once the earlier one is gone. Switches and the watch selection in Settings update right away. Apps chosen in the setup are listed at once. With “Show app names”, the app name is now the title on the watch, with the chat or title below it. Titles, chats and replies no longer appear in Android’s system log.
