@@ -113,6 +113,7 @@
     <string name="apps_calls_sub">Annehmen und ablehnen auf der Uhr</string>
     <string name="apps_switch_desc">%1$s auf die Uhr</string>
     <string name="apps_last">Zuletzt %1$s</string>
+    <string name="apps_never">Noch keine Benachrichtigungen</string>
     <string name="apps_at_most">höchstens alle %1$d Min.</string>
     <string name="apps_also_in_use">auch am Handy</string>
     <string name="apps_also_quiet">auch in Ruhezeiten</string>
