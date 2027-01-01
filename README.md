@@ -97,6 +97,19 @@ The release APKs are signed with this certificate (SHA-256). You can check that 
 60:3B:FB:F5:AB:76:85:86:63:06:80:8E:3E:05:B8:13:FD:C1:27:CE:EB:FD:F6:9E:EA:38:4B:4F:B7:FA:27:4C
 ```
 
+#### If Play Protect blocks the installation
+
+Google Play Protect may refuse to install Wristgate when you open the APK on the phone. In some countries it blocks apps from a browser or file manager that [can access sensitive data](https://developers.google.com/android/play-protect/warning-dev-guidance). Wristgate has to read your notifications, but it has no internet permission and sends them only to your watch.
+
+Installing from a computer with [adb](https://developer.android.com/tools/adb) worked when this happened on a Pixel 11 Pro:
+
+1. Make sure the APK comes from the release page above, and check its certificate.
+2. Turn on USB debugging in the phone’s developer options and connect the phone.
+3. Run `adb install -r wristgate-<version>.apk`. An update keeps your settings.
+4. Turn USB debugging off again.
+
+You don’t need to turn off Play Protect. If Android then doesn’t let you turn on notification access (“Restricted setting”), open Wristgate’s app info, tap the three dots and choose “Allow restricted settings”.
+
 ### F-Droid and IzzyOnDroid
 
 Planned. F-Droid builds from source and signs with its own key, so an F-Droid build and a GitHub build cannot update each other. Switching between them means uninstalling first.
@@ -221,4 +234,4 @@ Wristgate is an independent project. It is not affiliated with, endorsed by or s
 
 Du stellst pro App und sogar pro Chat ein, was durchkommt, legst Ruhezeiten fest und siehst im Verlauf, warum etwas nicht auf der Uhr ankam. Die App ist auf Deutsch und Englisch, hat keinen Internetzugang und ist bisher nur mit einer Venu 3S getestet.
 
-Die APK gibt es unter [Releases](https://github.com/Asdoos/wristgate/releases/latest). Du brauchst Android 14 oder neuer und eine Garmin-Uhr, die schon über Garmin Connect gekoppelt ist.
+Die APK gibt es unter [Releases](https://github.com/Asdoos/wristgate/releases/latest). Du brauchst Android 14 oder neuer und eine Garmin-Uhr, die schon über Garmin Connect gekoppelt ist. Blockiert Google Play Protect die Installation, hilft [die Installation per adb](#if-play-protect-blocks-the-installation).
