@@ -248,11 +248,18 @@ class PauseTracker {
  */
 class DuplicateFilter {
     private class Seen(val notificationKey: String, val at: Long)
+    private class Skipped(val shownKey: String, val content: List<String>)
+
+    /** Skipped notifications, newest first, that repeat [content] (app, title, message). */
+    class Repeats(val content: List<String>, val keys: List<String>)
 
     private val seen = HashMap<List<String>, Seen>()
 
-    /** Skipped repeat → the notification on the watch it repeats, oldest first. Outlives the window. */
-    private val skipped = LinkedHashMap<String, String>()
+    /** Notification → what the watch shows of it. It may have posted other, held or skipped content since. */
+    private val shown = HashMap<String, List<String>>()
+
+    /** Skipped repeats, oldest first. Outlives the window. */
+    private val skipped = LinkedHashMap<String, Skipped>()
 
     @Synchronized
     fun isDuplicate(notificationKey: String, app: String, title: String, message: String, now: Long, windowMs: Long): Boolean {
@@ -262,26 +269,38 @@ class DuplicateFilter {
         // a repeat stays tied to the notification that is on the watch
         seen[content] = Seen(prev?.notificationKey ?: notificationKey, now)
         skipped.remove(notificationKey)
-        if (prev != null && prev.notificationKey != notificationKey) skipped[notificationKey] = prev.notificationKey
+        if (prev != null && prev.notificationKey != notificationKey) {
+            skipped[notificationKey] = Skipped(prev.notificationKey, content)
+        }
         return prev != null
     }
 
-    /** This notification is no longer a skipped repeat: it was let through without asking the filter. */
+    /** The notification goes to the watch with this content, so it is no skipped repeat (any more). */
     @Synchronized
-    fun notSkipped(notificationKey: String) {
+    fun sent(notificationKey: String, app: String, title: String, message: String) {
+        shown[notificationKey] = listOf(app, title, message)
         skipped.remove(notificationKey)
     }
 
     /**
-     * The Android notification was removed: its content is no longer a duplicate. Returns the keys
-     * of the repeats that were skipped because of it, newest first, and forgets them as well.
+     * The Android notification was removed: its content is no longer a duplicate. Returns the
+     * skipped repeats of what the watch shows of it, and forgets everything tied to it.
      */
     @Synchronized
-    fun forget(notificationKey: String): List<String> {
+    fun forget(notificationKey: String): Repeats {
         seen.values.removeIf { it.notificationKey == notificationKey }
         skipped.remove(notificationKey)
-        val repeats = skipped.filterValues { it == notificationKey }.keys.reversed()
-        repeats.forEach { skipped.remove(it) }
-        return repeats
+        val content = shown.remove(notificationKey).orEmpty()
+        val tied = skipped.filterValues { it.shownKey == notificationKey }
+        skipped.keys.removeAll(tied.keys)
+        return Repeats(content, tied.filterValues { it.content == content }.keys.reversed())
+    }
+
+    /** [notificationKey] now stands for [content] on the watch; [others] (newest first) repeat it. */
+    @Synchronized
+    fun takeOver(notificationKey: String, content: List<String>, others: List<String>, now: Long) {
+        seen[content] = Seen(notificationKey, now)
+        shown[notificationKey] = content
+        others.reversed().forEach { skipped[it] = Skipped(notificationKey, content) }
     }
 }

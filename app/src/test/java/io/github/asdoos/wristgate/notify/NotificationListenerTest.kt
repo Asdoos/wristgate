@@ -65,8 +65,10 @@ class NotificationListenerTest {
     private fun post(key: String, text: String, id: Int): Boolean {
         phone[key] = text
         if (isDuplicate(key)) return false
+        val n = Forwarder.toWatch(parsed(text = text).copy(key = key), id)
         listener.ids[key] = id
-        Hub.post(app, Forwarder.toWatch(parsed(text = text).copy(key = key), id))
+        listener.duplicates.sent(key, n.app, n.fullTitle, n.message)
+        Hub.post(app, n)
         return true
     }
 
@@ -120,15 +122,41 @@ class NotificationListenerTest {
     }
 
     @Test
+    fun removalNeverBringsBackOlderContent() {
+        assertTrue(post("a", "x", 1))
+        assertFalse(post("b", "x", 2))
+        assertTrue(post("a", "y", 3))
+        assertFalse(post("c", "y", 4))
+        assertFalse(post("d", "x", 5)) // newest repeat, but the watch shows y
+        listener.onPosted = { throw AssertionError("alerts again: ${it.key}") }
+        remove("a")
+        assertEquals(mapOf("c" to 3), listener.ids.toMap())
+    }
+
+    @Test
     fun contentTheWatchLostIsNoDuplicate() {
         assertTrue(post("a", "x", 1))
         assertFalse(post("b", "x", 2))
         remove("a")
-        listener.notOnWatch("b", 99) // outdated answer
+        listener.notOnWatch("b", 99, emptyList()) // outdated answer
         assertEquals(1, listener.ids["b"])
-        listener.notOnWatch("b", 1)
+        listener.notOnWatch("b", 1, emptyList())
         assertNull(listener.ids["b"])
         assertTrue(post("c", "x", 3))
+    }
+
+    @Test
+    fun postBeforeTheWatchTurnsOutEmptyIsNotLost() {
+        val again = mutableListOf<String>()
+        listener.onPosted = { again += it.key }
+        assertTrue(post("a", "x", 1))
+        assertFalse(post("old", "x", 2))
+        assertFalse(post("b", "x", 3))
+        remove("a")
+        assertFalse(post("c", "x", 4)) // the link has not answered yet
+        listener.notOnWatch("b", 1, listOf("old"))
+        assertEquals(listOf("c"), again)
+        assertTrue(post("c", "x", 5))
     }
 
     @Test

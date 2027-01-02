@@ -145,32 +145,40 @@ class RulesTest {
     fun skippedRepeatsAreKnownWhenTheShownOneGoes() {
         val f = DuplicateFilter()
         assertFalse(f.isDuplicate("k1", "a", "t", "m", 0, 60_000))
+        f.sent("k1", "a", "t", "m")
         assertTrue(f.isDuplicate("k2", "a", "t", "m", 1_000, 60_000))
         assertTrue(f.isDuplicate("k3", "a", "t", "m", 2_000, 60_000))
         assertTrue(f.isDuplicate("k4", "a", "t", "m", 3_000, 60_000))
-        assertFalse(f.isDuplicate("k3", "a", "t", "new", 4_000, 60_000)) // sent itself now
+        assertFalse(f.isDuplicate("k3", "a", "t", "new", 4_000, 60_000)) // no repeat any more
         // still known long after the window
         assertFalse(f.isDuplicate("k5", "a", "t", "other", 500_000, 60_000))
-        assertEquals(listOf("k4", "k2"), f.forget("k1"))
-        assertEquals(emptyList<String>(), f.forget("k1"))
+        assertEquals(listOf("k4", "k2"), f.forget("k1").keys)
+        assertEquals(emptyList<String>(), f.forget("k1").keys)
     }
 
     @Test
-    fun removedRepeatCannotTakeOver() {
+    fun onlyRepeatsOfWhatTheWatchShowsTakeOver() {
         val f = DuplicateFilter()
-        assertFalse(f.isDuplicate("k1", "a", "t", "m", 0, 60_000))
-        assertTrue(f.isDuplicate("k2", "a", "t", "m", 1_000, 60_000))
-        assertEquals(emptyList<String>(), f.forget("k2"))
-        assertEquals(emptyList<String>(), f.forget("k1"))
+        assertFalse(f.isDuplicate("k1", "a", "t", "x", 0, 60_000))
+        f.sent("k1", "a", "t", "x")
+        assertTrue(f.isDuplicate("k2", "a", "t", "x", 1_000, 60_000))
+        assertFalse(f.isDuplicate("k1", "a", "t", "y", 2_000, 60_000)) // changed
+        f.sent("k1", "a", "t", "y")
+        assertTrue(f.isDuplicate("k3", "a", "t", "y", 3_000, 60_000))
+        assertTrue(f.isDuplicate("k4", "a", "t", "x", 4_000, 60_000)) // newest, but no longer shown
+        assertEquals(listOf("k3"), f.forget("k1").keys)
     }
 
     @Test
-    fun repeatSentOnItsOwnNoLongerTakesOver() {
+    fun removedOrSentRepeatCannotTakeOver() {
         val f = DuplicateFilter()
         assertFalse(f.isDuplicate("k1", "a", "t", "m", 0, 60_000))
+        f.sent("k1", "a", "t", "m")
         assertTrue(f.isDuplicate("k2", "a", "t", "m", 1_000, 60_000))
-        f.notSkipped("k2")
-        assertEquals(emptyList<String>(), f.forget("k1"))
+        assertTrue(f.isDuplicate("k3", "a", "t", "m", 1_000, 60_000))
+        f.forget("k2")
+        f.sent("k3", "a", "t", "new") // with the filter switched off in between
+        assertEquals(emptyList<String>(), f.forget("k1").keys)
     }
 
     @Test

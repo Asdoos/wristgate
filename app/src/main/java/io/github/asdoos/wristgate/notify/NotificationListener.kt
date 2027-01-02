@@ -67,6 +67,7 @@ class NotificationListener : NotificationListenerService() {
 
     /** Replaceable because unit tests have no Android to read from. */
     internal var repeatsOnPhone: (List<String>) -> List<Pair<ParsedNotification, WatchNotification>> = ::readRepeats
+    internal var onPosted: (ParsedNotification) -> Unit = ::handlePosted
     private val pauses = PauseTracker()
     private val timer = Handler(Looper.getMainLooper())
     private val nextId = AtomicInteger(((System.currentTimeMillis() / 1000) % 100_000).toInt() * 1000)
@@ -172,46 +173,44 @@ class NotificationListener : NotificationListenerService() {
 
     /**
      * The notification behind watch id [id] is gone, but [repeats] of it were skipped as duplicates.
-     * The newest one still on the phone takes its place, silently, as the watch has shown this
-     * content before. Without one, the id is taken off the watch.
+     * The newest one still on the phone takes its place, silently, as the watch shows this content
+     * already. Without one, the id is taken off the watch.
      */
-    private fun release(id: Int, repeats: List<String>) {
-        val left = if (repeats.isEmpty()) emptyList() else repeatsOnPhone(repeats)
+    private fun release(id: Int, repeats: DuplicateFilter.Repeats) {
+        val left = if (repeats.keys.isEmpty()) emptyList() else repeatsOnPhone(repeats.keys)
         if (left.isEmpty()) {
             Hub.remove(id)
             return
         }
-        val now = System.currentTimeMillis()
-        val window = Hub.settings.dedupeMinutes * 60_000L
-        left.forEachIndexed { i, (p, n) ->
-            // its own earlier content may still be on the watch and have skipped repeats as well
-            val older = if (i == 0) duplicates.forget(p.key) else emptyList()
-            // from now on the others count as repeats of the one that took over
-            val repeat = duplicates.isDuplicate(p.key, n.app, n.fullTitle, n.message, now, window)
-            if (i == 0) {
-                val old = ids.put(p.key, id)
-                sources[id] = p
-                Log.d(TAG, "Skipped duplicate takes over watch #$id (${p.pkg})")
-                Hub.images.remove(id) // the picture of the removed one
-                Hub.replace(withImage(p, n.copy(id = id)).first) { timer.post { notOnWatch(p.key, id) } }
-                if (old != null && old != id) {
-                    sources.remove(old)
-                    release(old, older)
-                }
-            } else if (!repeat) {
-                // the removed notification had changed in between, so this is other content: start over
-                duplicates.forget(p.key)
-                lastContent.remove(p.key)
-                handlePosted(p)
-            }
+        val (p, n) = left.first()
+        val others = left.drop(1).map { it.first.key }
+        // its own earlier content may still be on the watch and have skipped repeats as well
+        val older = duplicates.forget(p.key)
+        duplicates.takeOver(p.key, repeats.content, others, System.currentTimeMillis())
+        val old = ids.put(p.key, id)
+        sources[id] = p
+        Log.d(TAG, "Skipped duplicate takes over watch #$id (${p.pkg})")
+        Hub.images.remove(id) // the picture of the removed one
+        Hub.replace(withImage(p, n.copy(id = id)).first) { timer.post { notOnWatch(p.key, id, others) } }
+        if (old != null && old != id) {
+            sources.remove(old)
+            release(old, older)
         }
     }
 
-    /** The watch no longer had [id] (e.g. after a reconnect), so [key] took over nothing: new posts count as new. */
-    internal fun notOnWatch(key: String, id: Int) {
+    /**
+     * The watch no longer had [id] (e.g. after a reconnect), so [key] took over nothing. What was
+     * skipped because of it in the meantime is handled as new; [others] were skipped before.
+     */
+    internal fun notOnWatch(key: String, id: Int, others: List<String>) {
         if (!ids.remove(key, id)) return
         sources.remove(id)
-        duplicates.forget(key)
+        val late = duplicates.forget(key).keys - others.toSet()
+        if (late.isEmpty()) return
+        repeatsOnPhone(late).reversed().forEach { (p, _) ->
+            lastContent.remove(p.key)
+            onPosted(p)
+        }
     }
 
     /** Those of the skipped [keys] that are still on the phone and may take over, and how the watch shows them. */
@@ -392,7 +391,6 @@ class NotificationListener : NotificationListenerService() {
             Hub.log.add(p.pkg, p.appLabel, p.title, Outcome.DROPPED, "duplicate")
             return
         }
-        if (!cfg.dedupe) duplicates.notSkipped(p.key)
         if (p.call == null) {
             val key = pauseKey(p)
             val now = System.currentTimeMillis()
@@ -407,7 +405,9 @@ class NotificationListener : NotificationListenerService() {
         deliver(p, n, old, "sent to watch")
     }
 
-    private fun deliver(p: ParsedNotification, plain: WatchNotification, old: Int?, plainReason: String) {
+    /** [content]: what counts for duplicates, if [plain] is a summary of several notifications. */
+    private fun deliver(p: ParsedNotification, plain: WatchNotification, old: Int?, plainReason: String, content: WatchNotification = plain) {
+        duplicates.sent(p.key, content.app, content.fullTitle, content.message)
         val (n, picture) = withImage(p, plain)
         val reason = if (picture != null) "$plainReason, with $picture" else plainReason
         if (old != null && old != n.id) {
@@ -473,7 +473,8 @@ class NotificationListener : NotificationListenerService() {
                 p, nextId.incrementAndGet(), hold.count, cfg.appNameInTitle, defaultSms,
                 Hub.settings.aiSummaries, Hub.settings.aiSmartReplies, watchTexts,
             )
-            deliver(p, n, ids[p.key], "summary after pause (+${hold.count})")
+            val single = Forwarder.toWatch(p, n.id, cfg.appNameInTitle, defaultSms, Hub.settings.aiSummaries, Hub.settings.aiSmartReplies, watchTexts)
+            deliver(p, n, ids[p.key], "summary after pause (+${hold.count})", single)
         }
     }
 
