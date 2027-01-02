@@ -299,7 +299,8 @@ class DuplicateFilter {
     /** [notificationKey] now stands for [content] on the watch; [others] (newest first) repeat it. */
     @Synchronized
     fun takeOver(notificationKey: String, content: List<String>, others: List<String>, now: Long) {
-        seen[content] = Seen(notificationKey, now)
+        // after the window the same content may have been sent again: that newer entry stays
+        seen.putIfAbsent(content, Seen(notificationKey, now))
         shown[notificationKey] = content
         others.reversed().forEach { skipped[it] = Skipped(notificationKey, content) }
     }

@@ -170,6 +170,21 @@ class RulesTest {
     }
 
     @Test
+    fun takeoverLeavesANewerEntryAlone() {
+        val f = DuplicateFilter()
+        assertFalse(f.isDuplicate("k1", "a", "t", "m", 0, 60_000))
+        f.sent("k1", "a", "t", "m")
+        assertTrue(f.isDuplicate("k2", "a", "t", "m", 1_000, 60_000))
+        assertFalse(f.isDuplicate("k3", "a", "t", "m", 62_000, 60_000)) // expired: sent as well
+        f.sent("k3", "a", "t", "m")
+        val repeats = f.forget("k1")
+        assertEquals(listOf("k2"), repeats.keys)
+        f.takeOver("k2", repeats.content, emptyList(), 63_000)
+        f.forget("k2")
+        assertTrue(f.isDuplicate("k4", "a", "t", "m", 64_000, 60_000)) // k3 is still on the watch
+    }
+
+    @Test
     fun removedOrSentRepeatCannotTakeOver() {
         val f = DuplicateFilter()
         assertFalse(f.isDuplicate("k1", "a", "t", "m", 0, 60_000))
