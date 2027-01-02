@@ -11,11 +11,14 @@
  */
 package io.github.asdoos.wristgate.ui
 
-import androidx.compose.ui.res.stringResource
-import io.github.asdoos.wristgate.R
 import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.database.ContentObserver
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -36,6 +39,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.collectAsState
@@ -54,10 +58,12 @@ import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.asdoos.wristgate.Hub
+import io.github.asdoos.wristgate.R
 
 /** What screens need from the activity (permission and pairing dialogs). */
 class Actions(val requestPermissions: () -> Unit, val associate: (String) -> Unit)
@@ -80,6 +86,9 @@ class MainActivity : ComponentActivity() {
 
     private var resumeTick by mutableIntStateOf(0)
 
+    /** The warning that the watch takes no notifications was tapped: show the help screen. */
+    private var helpRequested by mutableStateOf(false)
+
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         resumeTick++
     }
@@ -90,6 +99,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // not again after a rotation or when reopened from the recent apps
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
+            helpRequested = intent.action == ACTION_HELP
+        }
         val actions = Actions(
             requestPermissions = {
                 permissions.launch(arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.POST_NOTIFICATIONS))
@@ -107,10 +120,15 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(
                     LocalActions provides actions, LocalResumeTick provides resumeTick, LocalPreviewSetup provides preview,
                 ) {
-                    Root()
+                    Root(helpRequested, helpShown = { helpRequested = false })
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == ACTION_HELP) helpRequested = true
     }
 
     override fun onResume() {
@@ -122,6 +140,11 @@ class MainActivity : ComponentActivity() {
             Hub.service?.link?.restart() ?: Hub.startService(this)
         }
     }
+
+    companion object {
+        /** Opens the help screen with its checks. */
+        const val ACTION_HELP = "io.github.asdoos.wristgate.HELP"
+    }
 }
 
 /** Opens Garmin Connect's notification-access switch and reconnects when the user comes back. */
@@ -130,8 +153,35 @@ fun openGarminConnectAccess(ctx: Context) {
     Setup.openListenerDetail(ctx, Setup.garminConnectListener(ctx))
 }
 
+/**
+ * Whether Garmin Connect may still read notifications. Checked again when the user comes back and when Android
+ * saves a change, which can be a moment later.
+ */
 @Composable
-private fun Root() {
+fun garminConnectHasAccess(): Boolean {
+    val ctx = LocalContext.current
+    val tick = LocalResumeTick.current
+    var access by remember(tick) { mutableStateOf(Setup.garminConnectHasAccess(ctx)) }
+    DisposableEffect(tick) {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                access = Setup.garminConnectHasAccess(ctx)
+            }
+        }
+        ctx.contentResolver.registerContentObserver(Settings.Secure.getUriFor(Setup.ENABLED_LISTENERS), false, observer)
+        access = Setup.garminConnectHasAccess(ctx)
+        onDispose { ctx.contentResolver.unregisterContentObserver(observer) }
+    }
+    return access
+}
+
+/** Why the connected watch takes no notifications from us, in a few words. */
+@Composable
+fun notSubscribedText(): String =
+    stringResource(if (garminConnectHasAccess()) R.string.common_gc_in_way else R.string.common_bt_restart)
+
+@Composable
+private fun Root(helpRequested: Boolean, helpShown: () -> Unit) {
     val ctx = LocalContext.current
     val s = Hub.settings
     val version by s.version.collectAsState()
@@ -151,7 +201,10 @@ private fun Root() {
             s.setupDone = true
         })
     } else {
-        MainTabs(openHelp = openHelp, helpOpened = { openHelp = false })
+        MainTabs(openHelp = openHelp || helpRequested, helpOpened = {
+            openHelp = false
+            helpShown()
+        })
     }
 }
 

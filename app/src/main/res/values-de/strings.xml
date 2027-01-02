@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="channel_status">Verbindungsstatus</string>
+    <string name="channel_problem">Verbindungsprobleme</string>
+    <string name="problem_title">Deine Uhr bekommt keine Benachrichtigungen</string>
+    <string name="problem_text">Tippe hier, um das Problem zu beheben.</string>
     <string name="status_active">Verbunden · Benachrichtigungen laufen über Wristgate</string>
-    <string name="status_gc_holds">Verbunden · Garmin Connect hält die Benachrichtigungen</string>
+    <string name="status_not_subscribed">Verbunden · die Uhr bekommt keine Benachrichtigungen</string>
     <string name="status_connecting">Verbinde mit der Uhr …</string>
     <string name="status_waiting">Warte auf die Uhr</string>
     <string name="status_title_battery">%1$s · Akku %2$d %%</string>
@@ -32,6 +35,7 @@
     <string name="common_not_nearby">Nicht in der Nähe</string>
     <string name="common_switched_off">Ausgeschaltet</string>
     <string name="common_gc_in_way">Garmin Connect ist im Weg</string>
+    <string name="common_bt_restart">Bluetooth aus- und einschalten</string>
     <string name="common_fix_it">So behebst du das</string>
     <string name="common_reconnect">Neu verbinden</string>
     <string name="common_send_test">Test an die Uhr senden</string>
@@ -103,6 +107,10 @@
     <string name="gc_step1">Tippe unten auf „Einstellungen öffnen“.</string>
     <string name="gc_step2">Schalte bei Garmin Connect den Schalter aus.</string>
     <string name="gc_step3">Komm zurück. Den Rest erledigt Wristgate.</string>
+    <string name="bt_sheet_title">Deine Uhr ist noch nicht zu Wristgate gewechselt</string>
+    <string name="bt_sheet_body">Manche Uhren wechseln erst mit einer neuen Bluetooth-Verbindung zu Wristgate:</string>
+    <string name="bt_step2">Schalte Bluetooth aus und wieder ein.</string>
+    <string name="bt_step3">Komm zurück und warte etwa 15 Sekunden.</string>
     <string name="apps_new">Neu dazugekommen</string>
     <string name="apps_none_on">Noch keine App eingeschaltet.</string>
     <string name="apps_empty">Hier erscheinen alle Apps, sobald sie eine Benachrichtigung zeigen.</string>
@@ -265,11 +273,13 @@
     <string name="ob_test_connecting">Verbinde mit deiner Uhr …</string>
     <string name="ob_test_body">Wir haben gerade eine Test-Benachrichtigung geschickt. Ist sie angekommen?</string>
     <string name="ob_test_gc">Die Uhr ist verbunden, aber Garmin Connect hält die Benachrichtigungen noch fest.</string>
+    <string name="ob_test_bt">Die Uhr ist verbunden, aber noch nicht zu Wristgate gewechselt. Schalte Bluetooth aus und wieder ein und warte dann etwa 15 Sekunden.</string>
     <string name="ob_test_near">Halte die Uhr in die Nähe des Handys. Bluetooth muss eingeschaltet sein.</string>
     <string name="ob_test_wait">Das dauert meist nur ein paar Sekunden.</string>
     <string name="ob_test_yes">Ja, ist angekommen</string>
     <string name="ob_test_no">Nein, da kam nichts</string>
     <string name="ob_test_gc_off">Garmin Connect abschalten</string>
+    <string name="ob_test_bt_open">Bluetooth-Einstellungen öffnen</string>
     <string name="ob_test_later">Später testen</string>
     <string name="set_only_locked">Nur bei gesperrtem Handy</string>
     <string name="set_calls">Anrufe auf der Uhr</string>
@@ -307,7 +317,7 @@
     <string name="help_check_access">Wristgate darf Benachrichtigungen lesen</string>
     <string name="help_allow">Erlauben</string>
     <string name="help_check_watch">Die Uhr ist verbunden</string>
-    <string name="help_check_gc">Garmin Connect hat die Benachrichtigungen abgegeben</string>
+    <string name="help_check_gc">Die Uhr nimmt Benachrichtigungen von Wristgate an</string>
     <string name="help_fix">Beheben</string>
     <string name="help_all_green">Ist alles grün und trotzdem kommt nichts? Dann schau, ob die App unter Apps eingeschaltet ist und ob das Handy gesperrt war. Im Verlauf steht bei jeder Benachrichtigung, warum sie nicht auf die Uhr kam.</string>
     <string name="help_good_to_know">Gut zu wissen</string>

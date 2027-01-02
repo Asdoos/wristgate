@@ -165,7 +165,9 @@ Everything except notifications: steps, sleep, training, weather, music and upda
 <details>
 <summary><b>Nothing reaches the watch.</b></summary>
 
-The help screen in the app checks that Wristgate may read notifications, that the watch is connected and that Garmin Connect has handed over notifications, with a fix for each. If all is green, check that the app is switched on under Apps and whether the phone was locked. The history tells you for every notification why it didn’t reach the watch.
+The help screen in the app checks that Wristgate may read notifications, that the watch is connected and that it accepts notifications from Wristgate, with a fix for each. If all is green, check that the app is switched on under Apps and whether the phone was locked. The history tells you for every notification why it didn’t reach the watch.
+
+Some watches, such as the Forerunner 245 Music, only switch to Wristgate on a new connection. If Garmin Connect’s notification access is already off, turn Bluetooth off and on. If Wristgate may post notifications, it warns you on the phone when the watch is connected but takes none.
 </details>
 
 <details>

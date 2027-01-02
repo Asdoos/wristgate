@@ -195,7 +195,7 @@ private fun WatchCard(
     val detail: Pair<ImageVector, String>? = when (health) {
         Health.OK -> infoLine
         Health.NO_ACCESS -> Ic.Info to stringResource(R.string.home_no_access)
-        Health.BLOCKED -> Ic.Info to stringResource(R.string.common_gc_in_way)
+        Health.BLOCKED -> Ic.Info to notSubscribedText()
         Health.NO_WATCH -> null
         Health.STOPPED -> Ic.Info to stringResource(R.string.home_not_running)
         Health.WAITING -> Ic.Bluetooth to stringResource(R.string.home_waiting)
@@ -253,36 +253,40 @@ private fun Counter(value: Int, label: String, modifier: Modifier, onClick: () -
     }
 }
 
-/** Step-by-step help when Garmin Connect still holds the watch's notifications. */
+/**
+ * Step-by-step help when the watch is connected but takes no notifications from us: turn off Garmin Connect's
+ * access or, if it is off already, Bluetooth off and on. Some watches only change over on a new connection (#5).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GarminConnectSheet(onDismiss: () -> Unit) {
     val ctx = LocalContext.current
+    val gcAccess = garminConnectHasAccess()
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = C.card) {
         Column(
             Modifier.padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Box(Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(C.orangeSoft), contentAlignment = Alignment.Center) {
-                Icon(Ic.Bell, null, Modifier.size(28.dp), tint = C.orangeText)
+                Icon(if (gcAccess) Ic.Bell else Ic.Bluetooth, null, Modifier.size(28.dp), tint = C.orangeText)
             }
             Text(
-                stringResource(R.string.gc_sheet_title), fontSize = 24.sp, lineHeight = 29.sp,
+                stringResource(if (gcAccess) R.string.gc_sheet_title else R.string.bt_sheet_title), fontSize = 24.sp, lineHeight = 29.sp,
                 fontWeight = FontWeight.ExtraBold, color = C.text,
             )
             Text(
-                stringResource(R.string.gc_sheet_body),
+                stringResource(if (gcAccess) R.string.gc_sheet_body else R.string.bt_sheet_body),
                 fontSize = 16.sp, lineHeight = 23.sp, color = C.secondary,
             )
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 NumberedStep(1, stringResource(R.string.gc_step1))
-                NumberedStep(2, stringResource(R.string.gc_step2))
-                NumberedStep(3, stringResource(R.string.gc_step3))
+                NumberedStep(2, stringResource(if (gcAccess) R.string.gc_step2 else R.string.bt_step2))
+                NumberedStep(3, stringResource(if (gcAccess) R.string.gc_step3 else R.string.bt_step3))
             }
             Spacer(Modifier.height(4.dp))
             PrimaryButton(stringResource(R.string.common_open_settings), {
                 onDismiss()
-                openGarminConnectAccess(ctx)
+                if (gcAccess) openGarminConnectAccess(ctx) else Setup.openBluetoothSettings(ctx)
             }, trailing = Ic.External)
             PlainButton(stringResource(R.string.common_later), onDismiss, Modifier.fillMaxWidth())
         }

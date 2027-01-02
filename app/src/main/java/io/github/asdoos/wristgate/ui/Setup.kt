@@ -48,6 +48,9 @@ object Setup {
 
     const val GARMIN_CONNECT = "com.garmin.android.apps.connectmobile"
 
+    /** Android's setting with the apps that may read notifications. */
+    const val ENABLED_LISTENERS = "enabled_notification_listeners"
+
     /** Apps suggested for the watch in the setup (if installed): messengers and the calendar. */
     private val RECOMMENDED = listOf(
         "com.google.android.apps.messaging", "com.samsung.android.messaging", "com.whatsapp", "org.thoughtcrime.securesms",
@@ -91,6 +94,28 @@ object Setup {
         ).firstOrNull()?.serviceInfo?.let { ComponentName(it.packageName, it.name) }
     } catch (e: Exception) {
         null
+    }
+
+    /**
+     * Whether Garmin Connect may read notifications. Android only answers isNotificationListenerAccessGranted()
+     * for our own listener, so this reads the list behind it. True if that list cannot be read.
+     */
+    fun garminConnectHasAccess(ctx: Context): Boolean = try {
+        Settings.Secure.getString(ctx.contentResolver, ENABLED_LISTENERS)
+            ?.let { hasListener(it, GARMIN_CONNECT) } ?: true
+    } catch (e: RuntimeException) {
+        true
+    }
+
+    /** Whether [pkg] is in Android's list of enabled listeners ("pkg/class:pkg/class"). */
+    internal fun hasListener(enabled: String, pkg: String) = enabled.split(':').any { it.substringBefore('/') == pkg }
+
+    fun openBluetoothSettings(ctx: Context) {
+        try {
+            ctx.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+        } catch (e: Exception) {
+            ctx.startActivity(Intent(Settings.ACTION_SETTINGS))
+        }
     }
 
     /** Opens the switch for one notification listener (falls back to the list of all). */

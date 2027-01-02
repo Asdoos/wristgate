@@ -2,8 +2,11 @@
 <resources>
     <string name="app_name" translatable="false">Wristgate</string>
     <string name="channel_status">Connection status</string>
+    <string name="channel_problem">Connection problems</string>
+    <string name="problem_title">Your watch gets no notifications</string>
+    <string name="problem_text">Tap to see how to fix it.</string>
     <string name="status_active">Connected · notifications go through Wristgate</string>
-    <string name="status_gc_holds">Connected · Garmin Connect holds the notifications</string>
+    <string name="status_not_subscribed">Connected · the watch gets no notifications</string>
     <string name="status_connecting">Connecting to the watch …</string>
     <string name="status_waiting">Waiting for the watch</string>
     <string name="status_title_battery">%1$s · %2$d%% battery</string>
@@ -33,6 +36,7 @@
     <string name="common_not_nearby">Not nearby</string>
     <string name="common_switched_off">Switched off</string>
     <string name="common_gc_in_way">Garmin Connect is in the way</string>
+    <string name="common_bt_restart">Turn Bluetooth off and on</string>
     <string name="common_fix_it">How to fix this</string>
     <string name="common_reconnect">Reconnect</string>
     <string name="common_send_test">Send a test to the watch</string>
@@ -104,6 +108,10 @@
     <string name="gc_step1">Tap “Open settings” below.</string>
     <string name="gc_step2">Turn off the switch for Garmin Connect.</string>
     <string name="gc_step3">Come back. Wristgate does the rest.</string>
+    <string name="bt_sheet_title">Your watch hasn’t switched to Wristgate yet</string>
+    <string name="bt_sheet_body">Some watches only switch to Wristgate on a new Bluetooth connection:</string>
+    <string name="bt_step2">Turn Bluetooth off and on again.</string>
+    <string name="bt_step3">Come back and wait about 15 seconds.</string>
     <string name="apps_new">New</string>
     <string name="apps_none_on">No apps switched on yet.</string>
     <string name="apps_empty">Apps show up here as soon as they post a notification.</string>
@@ -266,11 +274,13 @@
     <string name="ob_test_connecting">Connecting to your watch …</string>
     <string name="ob_test_body">We just sent a test notification. Did it arrive?</string>
     <string name="ob_test_gc">The watch is connected, but Garmin Connect is still holding on to notifications.</string>
+    <string name="ob_test_bt">The watch is connected, but hasn’t switched to Wristgate yet. Turn Bluetooth off and on again, then wait about 15 seconds.</string>
     <string name="ob_test_near">Keep the watch close to your phone. Bluetooth has to be on.</string>
     <string name="ob_test_wait">This usually takes only a few seconds.</string>
     <string name="ob_test_yes">Yes, it arrived</string>
     <string name="ob_test_no">No, nothing came</string>
     <string name="ob_test_gc_off">Turn off Garmin Connect</string>
+    <string name="ob_test_bt_open">Open Bluetooth settings</string>
     <string name="ob_test_later">Test later</string>
     <string name="set_only_locked">Only when the phone is locked</string>
     <string name="set_calls">Calls on the watch</string>
@@ -308,7 +318,7 @@
     <string name="help_check_access">Wristgate may read notifications</string>
     <string name="help_allow">Allow</string>
     <string name="help_check_watch">The watch is connected</string>
-    <string name="help_check_gc">Garmin Connect has handed over notifications</string>
+    <string name="help_check_gc">The watch accepts notifications from Wristgate</string>
     <string name="help_fix">Fix</string>
     <string name="help_all_green">All green and still nothing? Check that the app is switched on under Apps and whether the phone was locked. The history tells you for every notification why it didn’t reach the watch.</string>
     <string name="help_good_to_know">Good to know</string>
