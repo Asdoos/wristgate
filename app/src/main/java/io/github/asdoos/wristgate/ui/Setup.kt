@@ -30,6 +30,7 @@ import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import io.github.asdoos.wristgate.Hub
 import io.github.asdoos.wristgate.R
+import io.github.asdoos.wristgate.data.LogReport
 import io.github.asdoos.wristgate.data.Outcome
 import io.github.asdoos.wristgate.gncs.Gncs
 import io.github.asdoos.wristgate.gncs.WatchAction
@@ -100,11 +101,37 @@ object Setup {
      * Whether Garmin Connect may read notifications. Android only answers isNotificationListenerAccessGranted()
      * for our own listener, so this reads the list behind it. True if that list cannot be read.
      */
-    fun garminConnectHasAccess(ctx: Context): Boolean = try {
-        Settings.Secure.getString(ctx.contentResolver, ENABLED_LISTENERS)
-            ?.let { hasListener(it, GARMIN_CONNECT) } ?: true
+    fun garminConnectHasAccess(ctx: Context): Boolean = garminConnectAccess(ctx) ?: true
+
+    /** Like [garminConnectHasAccess], but null if the list cannot be read. */
+    private fun garminConnectAccess(ctx: Context): Boolean? = try {
+        Settings.Secure.getString(ctx.contentResolver, ENABLED_LISTENERS)?.let { hasListener(it, GARMIN_CONNECT) }
     } catch (e: RuntimeException) {
-        true
+        null
+    }
+
+    private fun versionName(ctx: Context, pkg: String): String? = try {
+        ctx.packageManager.getPackageInfo(pkg, 0).versionName ?: "unknown version"
+    } catch (e: PackageManager.NameNotFoundException) {
+        null
+    }
+
+    /** The whole connection log with the details a bug report needs. */
+    fun logReport(ctx: Context): String = LogReport(
+        appVersion = versionName(ctx, ctx.packageName) ?: "unknown version",
+        android = "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+        phone = "${Build.MANUFACTURER} ${Build.MODEL}",
+        // the connected watch also tells its model
+        watch = Hub.link.value.watchName ?: Hub.settings.watchName,
+        garminConnect = versionName(ctx, GARMIN_CONNECT),
+        garminConnectAccess = garminConnectAccess(ctx),
+        log = Hub.log.link.value,
+    ).text()
+
+    /** Hands [text] to an app the user picks in Android's share menu. */
+    fun shareText(ctx: Context, text: String) {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        ctx.startActivity(Intent.createChooser(send, null))
     }
 
     /** Whether [pkg] is in Android's list of enabled listeners ("pkg/class:pkg/class"). */

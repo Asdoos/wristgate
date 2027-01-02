@@ -123,6 +123,9 @@ class WatchLink(context: Context, private val listener: Listener) {
     }
     private var batteryLogged = false
 
+    /** Message types of this session that we do not know; each is logged once. */
+    private val unknownTypes = HashSet<Int>()
+
     /** Last workout state the watch reported, and when (elapsed realtime). */
     private var workout: Workout? = null
     private var workoutAt = 0L
@@ -328,6 +331,7 @@ class WatchLink(context: Context, private val listener: Listener) {
         h.removeCallbacks(opTimeout)
         h.removeCallbacks(batteryPoll)
         batteryLogged = false
+        unknownTypes.clear()
         workout = null
         workoutLogged = false
         finishWorkoutQuery(null)
@@ -585,7 +589,10 @@ class WatchLink(context: Context, private val listener: Listener) {
                     Gfdi.PROTOBUF_REQUEST -> if (st != Gfdi.ACK) Log.d(TAG, "Watch refuses protobuf request (status $st)")
                 }
             }
-            else -> sendGfdi(Gfdi.status(m.type, Gfdi.UNSUPPORTED))
+            else -> {
+                if (unknownTypes.add(m.type)) log("Unknown message type ${m.type} from the watch (${m.remaining()} bytes), answered \"unsupported\"")
+                sendGfdi(Gfdi.status(m.type, Gfdi.UNSUPPORTED))
+            }
         }
     }
 

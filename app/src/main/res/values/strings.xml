@@ -387,6 +387,9 @@
     <string name="adv_needs_newer">needs a newer Android version</string>
     <string name="adv_link_log">Connection log</string>
     <string name="adv_link_empty">No messages yet</string>
+    <string name="adv_share_log">Share log</string>
+    <string name="adv_share_body">This is the text that will be shared. It can contain names, such as your watch’s. You choose the app in the next step.</string>
+    <string name="adv_share">Share</string>
     <string name="adv_clear">Clear history</string>
     <string name="adv_clear_q">Clear history?</string>
     <string name="adv_clear_body">All history entries will be deleted. Your settings stay.</string>

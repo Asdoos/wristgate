@@ -76,6 +76,7 @@ object Ic {
     val Help = icon("help", circle(12f, 12f, 9f), "M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h0")
     val Terminal = icon("terminal", "M4 17l6-5-6-5M12 19h8")
     val Send = icon("send", "M21 3L10 14", "M21 3l-7 18-4-7-7-4z")
+    val Share = icon("share", "M12 15V3M8 7l4-4 4 4", "M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7")
     val Plus = icon("plus", "M12 5v14M5 12h14")
     val Refresh = icon("refresh", "M20 11a8 8 0 1 0-2.3 5.7", "M20 4v7h-7")
     val Bluetooth = icon("bluetooth", "M7 7l10 10-5 4V3l5 4L7 17")

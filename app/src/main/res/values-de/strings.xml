@@ -386,6 +386,9 @@
     <string name="adv_needs_newer">braucht ein neueres Android</string>
     <string name="adv_link_log">Protokoll der Verbindung</string>
     <string name="adv_link_empty">Noch keine Meldungen</string>
+    <string name="adv_share_log">Protokoll teilen</string>
+    <string name="adv_share_body">Dieser Text wird geteilt. Er kann Namen enthalten, zum Beispiel den deiner Uhr. Die App wählst du im nächsten Schritt.</string>
+    <string name="adv_share">Teilen</string>
     <string name="adv_clear">Verlauf leeren</string>
     <string name="adv_clear_q">Verlauf leeren?</string>
     <string name="adv_clear_body">Alle Einträge im Verlauf werden gelöscht. Deine Einstellungen bleiben.</string>
