@@ -1,0 +1,2 @@
+Neu: Warnung auf dem Handy, wenn die Uhr verbunden ist, aber keine Meldungen annimmt, mit passenden Schritten, z. B. Bluetooth aus- und einschalten. Das Verbindungsprotokoll lässt sich für Fehlerberichte teilen; den Text siehst du vorher.
+Korrektur: Mit „Doppelte weglassen“ bleibt die Uhr nicht mehr leer, wenn eine App eine Meldung durch eine gleiche ersetzt.

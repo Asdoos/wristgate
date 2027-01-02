@@ -1,0 +1,2 @@
+New: a warning on the phone if the watch is connected but takes no notifications, with steps that fit, e.g. turning Bluetooth off and on. The connection log can be shared for bug reports; you see the text first.
+Fix: with “Skip duplicates” on, the watch no longer ends up empty when an app replaces a notification with an identical one.

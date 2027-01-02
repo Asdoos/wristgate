@@ -17,8 +17,8 @@ android {
         applicationId = "io.github.asdoos.wristgate"
         minSdk = 34
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.8.2"
+        versionCode = 11
+        versionName = "0.9.0"
     }
 
     // Release signing comes from environment variables, so no key or password lives in the repo:
