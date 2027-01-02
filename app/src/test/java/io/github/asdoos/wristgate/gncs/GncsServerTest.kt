@@ -67,6 +67,17 @@ class GncsServerTest {
         assertEquals(Gncs.UPDATE_REMOVE, sent.single().u8())
     }
 
+    @Test
+    fun replacingNeverAlerts() {
+        server.replace(notification(42)) // e.g. after a reconnect: the watch no longer has it
+        assertTrue(sent.isEmpty())
+        server.post(notification(42))
+        sent.clear()
+        server.replace(notification(42).copy(key = "other"))
+        assertEquals(Gncs.UPDATE_MODIFY, sent.single().u8())
+        assertEquals("other", server.get(42)?.key)
+    }
+
     private fun call(id: Int, caller: String = "Anna") =
         notification(id, caller).copy(category = Gncs.CAT_INCOMING_CALL, app = Gncs.APP_INCOMING_CALL)
 

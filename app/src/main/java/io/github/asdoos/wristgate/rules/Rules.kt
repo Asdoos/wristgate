@@ -168,6 +168,16 @@ object Rules {
         if (workout && !rule.bypassWorkout) return Decision.Drop(WORKOUT)
         return Decision.Send
     }
+
+    /**
+     * Whether a skipped repeat may silently take the place of what it repeats: app, channel,
+     * classification and chat must allow it now. What only avoids alerts (muted, phone in use,
+     * quiet hours, workout) does not matter, as its content is on the watch already.
+     */
+    fun mayTakeOver(p: ParsedNotification, cfg: RuleConfig, now: LocalDateTime): Boolean {
+        val silent = cfg.copy(onlyWhenLocked = false, schedules = emptyList(), mutedUntil = null, workoutFilter = false)
+        return decide(p, silent, phoneInUse = false, now) == Decision.Send
+    }
 }
 
 /**
@@ -233,12 +243,23 @@ class PauseTracker {
  * Remembers what was sent recently and reports repeats within the window. Once the phone removed
  * the notification it is off the watch as well, so [forget] lets the same content through again:
  * Google Calendar, for example, replaces an event's first reminder with an identical second one.
- * Thread-safe.
+ * It also remembers the repeats it reported, so one of them can take the place of the removed
+ * notification on the watch. Thread-safe.
  */
 class DuplicateFilter {
     private class Seen(val notificationKey: String, val at: Long)
+    private class Skipped(val shownKey: String, val content: List<String>)
+
+    /** Skipped notifications, newest first, that repeat [content] (app, title, message). */
+    class Repeats(val content: List<String>, val keys: List<String>)
 
     private val seen = HashMap<List<String>, Seen>()
+
+    /** Notification → what the watch shows of it. It may have posted other, held or skipped content since. */
+    private val shown = HashMap<String, List<String>>()
+
+    /** Skipped repeats, oldest first. Outlives the window. */
+    private val skipped = LinkedHashMap<String, Skipped>()
 
     @Synchronized
     fun isDuplicate(notificationKey: String, app: String, title: String, message: String, now: Long, windowMs: Long): Boolean {
@@ -247,12 +268,40 @@ class DuplicateFilter {
         val prev = seen[content]
         // a repeat stays tied to the notification that is on the watch
         seen[content] = Seen(prev?.notificationKey ?: notificationKey, now)
+        skipped.remove(notificationKey)
+        if (prev != null && prev.notificationKey != notificationKey) {
+            skipped[notificationKey] = Skipped(prev.notificationKey, content)
+        }
         return prev != null
     }
 
-    /** The Android notification was removed: its content is no longer a duplicate. */
+    /** The notification goes to the watch with this content, so it is no skipped repeat (any more). */
     @Synchronized
-    fun forget(notificationKey: String) {
+    fun sent(notificationKey: String, app: String, title: String, message: String) {
+        shown[notificationKey] = listOf(app, title, message)
+        skipped.remove(notificationKey)
+    }
+
+    /**
+     * The Android notification was removed: its content is no longer a duplicate. Returns the
+     * skipped repeats of what the watch shows of it, and forgets everything tied to it.
+     */
+    @Synchronized
+    fun forget(notificationKey: String): Repeats {
         seen.values.removeIf { it.notificationKey == notificationKey }
+        skipped.remove(notificationKey)
+        val content = shown.remove(notificationKey).orEmpty()
+        val tied = skipped.filterValues { it.shownKey == notificationKey }
+        skipped.keys.removeAll(tied.keys)
+        return Repeats(content, tied.filterValues { it.content == content }.keys.reversed())
+    }
+
+    /** [notificationKey] now stands for [content] on the watch; [others] (newest first) repeat it. */
+    @Synchronized
+    fun takeOver(notificationKey: String, content: List<String>, others: List<String>, now: Long) {
+        // after the window the same content may have been sent again: that newer entry stays
+        seen.putIfAbsent(content, Seen(notificationKey, now))
+        shown[notificationKey] = content
+        others.reversed().forEach { skipped[it] = Skipped(notificationKey, content) }
     }
 }

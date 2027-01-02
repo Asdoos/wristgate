@@ -47,6 +47,11 @@ class Images {
     @Synchronized
     fun get(watchId: Int): Bitmap? = cache[watchId]
 
+    @Synchronized
+    fun remove(watchId: Int) {
+        cache.remove(watchId)
+    }
+
     companion object {
         private const val MAX_CACHED = 6
         private const val MAX_SIDE = 800

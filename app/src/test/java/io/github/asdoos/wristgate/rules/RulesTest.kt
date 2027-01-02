@@ -142,6 +142,77 @@ class RulesTest {
     }
 
     @Test
+    fun skippedRepeatsAreKnownWhenTheShownOneGoes() {
+        val f = DuplicateFilter()
+        assertFalse(f.isDuplicate("k1", "a", "t", "m", 0, 60_000))
+        f.sent("k1", "a", "t", "m")
+        assertTrue(f.isDuplicate("k2", "a", "t", "m", 1_000, 60_000))
+        assertTrue(f.isDuplicate("k3", "a", "t", "m", 2_000, 60_000))
+        assertTrue(f.isDuplicate("k4", "a", "t", "m", 3_000, 60_000))
+        assertFalse(f.isDuplicate("k3", "a", "t", "new", 4_000, 60_000)) // no repeat any more
+        // still known long after the window
+        assertFalse(f.isDuplicate("k5", "a", "t", "other", 500_000, 60_000))
+        assertEquals(listOf("k4", "k2"), f.forget("k1").keys)
+        assertEquals(emptyList<String>(), f.forget("k1").keys)
+    }
+
+    @Test
+    fun onlyRepeatsOfWhatTheWatchShowsTakeOver() {
+        val f = DuplicateFilter()
+        assertFalse(f.isDuplicate("k1", "a", "t", "x", 0, 60_000))
+        f.sent("k1", "a", "t", "x")
+        assertTrue(f.isDuplicate("k2", "a", "t", "x", 1_000, 60_000))
+        assertFalse(f.isDuplicate("k1", "a", "t", "y", 2_000, 60_000)) // changed
+        f.sent("k1", "a", "t", "y")
+        assertTrue(f.isDuplicate("k3", "a", "t", "y", 3_000, 60_000))
+        assertTrue(f.isDuplicate("k4", "a", "t", "x", 4_000, 60_000)) // newest, but no longer shown
+        assertEquals(listOf("k3"), f.forget("k1").keys)
+    }
+
+    @Test
+    fun takeoverLeavesANewerEntryAlone() {
+        val f = DuplicateFilter()
+        assertFalse(f.isDuplicate("k1", "a", "t", "m", 0, 60_000))
+        f.sent("k1", "a", "t", "m")
+        assertTrue(f.isDuplicate("k2", "a", "t", "m", 1_000, 60_000))
+        assertFalse(f.isDuplicate("k3", "a", "t", "m", 62_000, 60_000)) // expired: sent as well
+        f.sent("k3", "a", "t", "m")
+        val repeats = f.forget("k1")
+        assertEquals(listOf("k2"), repeats.keys)
+        f.takeOver("k2", repeats.content, emptyList(), 63_000)
+        f.forget("k2")
+        assertTrue(f.isDuplicate("k4", "a", "t", "m", 64_000, 60_000)) // k3 is still on the watch
+    }
+
+    @Test
+    fun removedOrSentRepeatCannotTakeOver() {
+        val f = DuplicateFilter()
+        assertFalse(f.isDuplicate("k1", "a", "t", "m", 0, 60_000))
+        f.sent("k1", "a", "t", "m")
+        assertTrue(f.isDuplicate("k2", "a", "t", "m", 1_000, 60_000))
+        assertTrue(f.isDuplicate("k3", "a", "t", "m", 1_000, 60_000))
+        f.forget("k2")
+        f.sent("k3", "a", "t", "new") // with the filter switched off in between
+        assertEquals(emptyList<String>(), f.forget("k1").keys)
+    }
+
+    @Test
+    fun repeatTakesOverOnlyIfItsContentIsAllowed() {
+        fun may(p: io.github.asdoos.wristgate.notify.ParsedNotification, c: RuleConfig) = Rules.mayTakeOver(p, c, saturdayNoon)
+        // what only avoids alerts does not matter
+        val quiet = cfg().copy(
+            mutedUntil = "15:35", onlyWhenLocked = true, workoutFilter = true,
+            schedules = listOf(Schedule("q", "q", true, Schedule.ALL_DAYS, 0, 0, false)),
+        )
+        assertTrue(may(parsed(), quiet))
+        assertFalse(may(parsed(), cfg(AppRule(enabled = false))))
+        assertFalse(may(parsed(), cfg(on.copy(mutedChannels = setOf("msg")))))
+        val promotion = parsed().let { it.copy(ai = it.ai.copy(category = "promotions")) }
+        assertTrue(may(promotion, cfg()))
+        assertFalse(may(promotion, cfg().copy(blockedSystemCategories = setOf("promotions"))))
+    }
+
+    @Test
     fun mutedWatchKeepsEverythingIncludingCalls() {
         val muted = cfg().copy(mutedUntil = "15:35")
         assertEquals("watch muted until 15:35", reason(Rules.decide(parsed(), muted, false, saturdayNoon)))

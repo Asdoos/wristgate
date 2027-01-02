@@ -51,7 +51,7 @@ data class ChannelInfo(val id: String, val name: String, val group: String?, val
 class NotificationListener : NotificationListenerService() {
 
     /** Android notification key → watch id of what is currently on the watch. */
-    private val ids = ConcurrentHashMap<String, Int>()
+    internal val ids = ConcurrentHashMap<String, Int>()
     private val lastContent = ConcurrentHashMap<String, Int>()
     private val calls = ConcurrentHashMap<Int, CallInfo>()
 
@@ -63,7 +63,11 @@ class NotificationListener : NotificationListenerService() {
 
     /** Call notifications that had a call type before: without one they are ending, not unknown. */
     private val typedCalls = ConcurrentHashMap.newKeySet<String>()
-    private val duplicates = DuplicateFilter()
+    internal val duplicates = DuplicateFilter()
+
+    /** Replaceable because unit tests have no Android to read from. */
+    internal var repeatsOnPhone: (List<String>) -> List<Pair<ParsedNotification, WatchNotification>> = ::readRepeats
+    internal var onPosted: (ParsedNotification) -> Unit = ::handlePosted
     private val pauses = PauseTracker()
     private val timer = Handler(Looper.getMainLooper())
     private val nextId = AtomicInteger(((System.currentTimeMillis() / 1000) % 100_000).toInt() * 1000)
@@ -153,7 +157,7 @@ class NotificationListener : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         deciding.remove(sbn.key)
         lastContent.remove(sbn.key)
-        duplicates.forget(sbn.key)
+        val repeats = duplicates.forget(sbn.key)
         if (pauses.cancelForNotification(sbn.key) > 0) {
             val label = NotificationParser.appLabel(this, sbn.packageName)
             Hub.log.add(sbn.packageName, label, "", Outcome.DROPPED, "summary dropped: read on phone")
@@ -164,7 +168,67 @@ class NotificationListener : NotificationListenerService() {
         val id = ids.remove(sbn.key) ?: callId ?: return
         if (calls.remove(id) != null) Log.d(TAG, "Call notification removed: ${sbn.packageName}")
         sources.remove(id)
-        Hub.remove(id)
+        release(id, repeats)
+    }
+
+    /**
+     * The notification behind watch id [id] is gone, but [repeats] of it were skipped as duplicates.
+     * The newest one still on the phone takes its place, silently, as the watch shows this content
+     * already. Without one, the id is taken off the watch.
+     */
+    private fun release(id: Int, repeats: DuplicateFilter.Repeats) {
+        val left = if (repeats.keys.isEmpty()) emptyList() else repeatsOnPhone(repeats.keys)
+        if (left.isEmpty()) {
+            Hub.remove(id)
+            return
+        }
+        val (p, n) = left.first()
+        val others = left.drop(1).map { it.first.key }
+        // its own earlier content may still be on the watch and have skipped repeats as well
+        val older = duplicates.forget(p.key)
+        duplicates.takeOver(p.key, repeats.content, others, System.currentTimeMillis())
+        val old = ids.put(p.key, id)
+        sources[id] = p
+        Log.d(TAG, "Skipped duplicate takes over watch #$id (${p.pkg})")
+        Hub.images.remove(id) // the picture of the removed one
+        Hub.replace(withImage(p, n.copy(id = id)).first) { timer.post { notOnWatch(p.key, id, others) } }
+        if (old != null && old != id) {
+            sources.remove(old)
+            release(old, older)
+        }
+    }
+
+    /**
+     * The watch no longer had [id] (e.g. after a reconnect), so [key] took over nothing. What was
+     * skipped because of it in the meantime is handled as new; [others] were skipped before.
+     */
+    internal fun notOnWatch(key: String, id: Int, others: List<String>) {
+        if (!ids.remove(key, id)) return
+        sources.remove(id)
+        val late = duplicates.forget(key).keys - others.toSet()
+        if (late.isEmpty()) return
+        repeatsOnPhone(late).reversed().forEach { (p, _) ->
+            lastContent.remove(p.key)
+            onPosted(p)
+        }
+    }
+
+    /** Those of the skipped [keys] that are still on the phone and may take over, and how the watch shows them. */
+    private fun readRepeats(keys: List<String>): List<Pair<ParsedNotification, WatchNotification>> = try {
+        val s = Hub.settings
+        val cfg = s.ruleConfig()
+        val ranking = currentRanking
+        val active = getActiveNotifications(keys.toTypedArray()).orEmpty().associateBy { it.key }
+        keys.mapNotNull(active::get)
+            .map { sbn -> NotificationParser.parse(this, sbn, Ranking().takeIf { ranking.getRanking(sbn.key, it) }) }
+            // changed since it was skipped: the rules decide (or have decided) about that content
+            .filter { Forwarder.contentHash(it) == lastContent[it.key] }
+            // e.g. Android has classified it since, or its app was switched off
+            .filter { Rules.mayTakeOver(it, cfg, LocalDateTime.now()) }
+            .map { it to Forwarder.toWatch(it, 0, cfg.appNameInTitle, defaultSms, s.aiSummaries, s.aiSmartReplies, watchTexts) }
+    } catch (e: Exception) {
+        Hub.log.link("Skipped duplicates not readable: ${e.javaClass.simpleName}")
+        emptyList()
     }
 
     /** The self-test notification skips all rules so it can be tried any time. */
@@ -341,7 +405,9 @@ class NotificationListener : NotificationListenerService() {
         deliver(p, n, old, "sent to watch")
     }
 
-    private fun deliver(p: ParsedNotification, plain: WatchNotification, old: Int?, plainReason: String) {
+    /** [content]: what counts for duplicates, if [plain] is a summary of several notifications. */
+    private fun deliver(p: ParsedNotification, plain: WatchNotification, old: Int?, plainReason: String, content: WatchNotification = plain) {
+        duplicates.sent(p.key, content.app, content.fullTitle, content.message)
         val (n, picture) = withImage(p, plain)
         val reason = if (picture != null) "$plainReason, with $picture" else plainReason
         if (old != null && old != n.id) {
@@ -407,7 +473,8 @@ class NotificationListener : NotificationListenerService() {
                 p, nextId.incrementAndGet(), hold.count, cfg.appNameInTitle, defaultSms,
                 Hub.settings.aiSummaries, Hub.settings.aiSmartReplies, watchTexts,
             )
-            deliver(p, n, ids[p.key], "summary after pause (+${hold.count})")
+            val single = Forwarder.toWatch(p, n.id, cfg.appNameInTitle, defaultSms, Hub.settings.aiSummaries, Hub.settings.aiSmartReplies, watchTexts)
+            deliver(p, n, ids[p.key], "summary after pause (+${hold.count})", single)
         }
     }
 

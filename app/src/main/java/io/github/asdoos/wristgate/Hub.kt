@@ -133,6 +133,18 @@ object Hub {
         while (true) link.post(pendingPosts.poll() ?: break)
     }
 
+    /**
+     * Swaps the content of a notification that is on the watch or still waits, without a new alert.
+     * [missing] is called, possibly on the link thread, if it is neither.
+     */
+    fun replace(n: WatchNotification, missing: () -> Unit) {
+        if (pendingPosts.removeIf { it.id == n.id }) {
+            pendingPosts.add(n)
+            return
+        }
+        service?.link?.replace(n, missing) ?: missing()
+    }
+
     fun remove(id: Int) {
         pendingPosts.removeIf { it.id == id }
         service?.link?.remove(id)
