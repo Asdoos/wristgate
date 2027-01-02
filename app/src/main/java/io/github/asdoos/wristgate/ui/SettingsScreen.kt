@@ -192,7 +192,7 @@ fun minutesText(m: Int) = if (m < 60) stringResource(R.string.minutes_short, m) 
 fun watchStatus(link: io.github.asdoos.wristgate.LinkStatus): Pair<String, androidx.compose.ui.graphics.Color> = when {
     Hub.settings.watchAddress == null -> stringResource(R.string.set_no_watch) to C.secondary
     link.state == WatchLink.State.READY && link.subscribed -> stringResource(R.string.common_connected) to C.greenText
-    link.state == WatchLink.State.READY -> stringResource(R.string.common_gc_in_way) to C.orangeText
+    link.state == WatchLink.State.READY -> notSubscribedText() to C.orangeText
     link.state == WatchLink.State.CONNECTING -> stringResource(R.string.common_connecting) to C.secondary
     link.state == WatchLink.State.WAITING -> stringResource(R.string.common_not_nearby) to C.secondary
     else -> stringResource(R.string.common_switched_off) to C.secondary

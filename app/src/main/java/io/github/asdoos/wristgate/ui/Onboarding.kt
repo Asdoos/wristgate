@@ -373,6 +373,7 @@ private fun ColumnScope.GarminConnectStep(number: Int, total: Int, next: () -> U
     val ctx = LocalContext.current
     val tick = LocalResumeTick.current
     val link by Hub.link.collectAsState()
+    val handedOver = link.subscribed || !garminConnectHasAccess()
     var opened by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(tick) {
         if (opened) {
@@ -393,14 +394,14 @@ private fun ColumnScope.GarminConnectStep(number: Int, total: Int, next: () -> U
                 RoleRow(Ic.Watch, TileColors.blue, stringResource(R.string.app_name), stringResource(R.string.ob_wg_role), stringResource(R.string.ob_role_new), C.accentSoft, C.onAccentSoft)
             }
             Spacer(Modifier.height(16.dp))
-            if (link.subscribed) {
+            if (handedOver) {
                 Done()
             } else {
                 SettingPreview(stringResource(R.string.ob_gc_caption), "Garmin Connect", Ic.Activity, TileColors.watch, false, stringResource(R.string.ob_switch_off))
             }
         },
         buttons = {
-            if (link.subscribed) {
+            if (handedOver) {
                 PrimaryButton(stringResource(R.string.common_next), next)
             } else {
                 PrimaryButton(stringResource(R.string.common_open_settings), {
@@ -492,6 +493,7 @@ private fun ColumnScope.TestStep(onDone: (Boolean) -> Unit) {
     val res = LocalResources.current
     val link by Hub.link.collectAsState()
     var sent by rememberSaveable { mutableStateOf(false) }
+    val gcAccess = garminConnectHasAccess()
     var waitedLong by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         Hub.startService(ctx)
@@ -524,7 +526,7 @@ private fun ColumnScope.TestStep(onDone: (Boolean) -> Unit) {
             Text(
                 when {
                     sent -> stringResource(R.string.ob_test_body)
-                    waitedLong && link.state == WatchLink.State.READY -> stringResource(R.string.ob_test_gc)
+                    waitedLong && link.state == WatchLink.State.READY -> stringResource(if (gcAccess) R.string.ob_test_gc else R.string.ob_test_bt)
                     waitedLong -> stringResource(R.string.ob_test_near)
                     else -> stringResource(R.string.ob_test_wait)
                 },
@@ -537,7 +539,11 @@ private fun ColumnScope.TestStep(onDone: (Boolean) -> Unit) {
                 TonalButton(stringResource(R.string.ob_test_no), { onDone(true) }, height = 56.dp, fontSize = 17.sp)
             } else {
                 if (waitedLong && link.state == WatchLink.State.READY) {
-                    PrimaryButton(stringResource(R.string.ob_test_gc_off), { openGarminConnectAccess(ctx) }, trailing = Ic.External)
+                    if (gcAccess) {
+                        PrimaryButton(stringResource(R.string.ob_test_gc_off), { openGarminConnectAccess(ctx) }, trailing = Ic.External)
+                    } else {
+                        PrimaryButton(stringResource(R.string.ob_test_bt_open), { Setup.openBluetoothSettings(ctx) }, trailing = Ic.External)
+                    }
                 }
                 PlainButton(stringResource(R.string.ob_test_later), { onDone(false) }, Modifier.fillMaxWidth().heightIn(min = 48.dp))
             }

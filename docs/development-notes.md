@@ -12,6 +12,7 @@ An Android app filters the phone’s notifications and sends them directly over 
 - Notifications show up with title, text and buttons. Button presses come back to the app.
 - The watch gives the notification subscription (GNCS) to **one** client only.
 - If Garmin Connect has no notification access in Android, the subscription goes to Wristgate, even when Garmin Connect connected first. Garmin Connect does not need to restart for this.
+- The Forerunner 245 Music behaves differently ([#5](https://github.com/Asdoos/wristgate/issues/5)): while Garmin Connect stays connected, it does not subscribe to Wristgate after setup, a reconnect or an app update. Turning Bluetooth off and on or restarting Garmin Connect helps. Wristgate cannot do either itself, so it reads Android’s list of enabled listeners, shows the fitting steps and posts a phone notification if the watch is connected for 30 seconds without subscribing.
 - Without Wristgate, Garmin Connect gets the subscription back.
 - Android freezes background apps, so the app needs a foreground service.
 
