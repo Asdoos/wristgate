@@ -176,6 +176,7 @@ class NotificationListener : NotificationListenerService() {
      * content before. False if none is left.
      */
     private fun takeOver(id: Int, repeats: List<String>): Boolean {
+        val cfg = Hub.settings.ruleConfig()
         val left = try {
             val ranking = currentRanking
             val active = getActiveNotifications(repeats.toTypedArray()).orEmpty().associateBy { it.key }
@@ -183,11 +184,12 @@ class NotificationListener : NotificationListenerService() {
                 .map { sbn -> NotificationParser.parse(this, sbn, Ranking().takeIf { ranking.getRanking(sbn.key, it) }) }
                 // changed since it was skipped: the rules decide (or have decided) about that content
                 .filter { Forwarder.contentHash(it) == lastContent[it.key] }
+                // e.g. Android has classified it since, or its app was switched off
+                .filter { Rules.mayTakeOver(it, cfg, LocalDateTime.now()) }
         } catch (e: Exception) {
             Hub.log.link("Skipped duplicates not readable: ${e.javaClass.simpleName}")
             return false
         }
-        val cfg = Hub.settings.ruleConfig()
         val now = System.currentTimeMillis()
         left.forEachIndexed { i, p ->
             val s = Hub.settings
@@ -201,6 +203,7 @@ class NotificationListener : NotificationListenerService() {
                 }
                 sources[id] = p
                 Log.d(TAG, "Skipped duplicate takes over watch #$id (${p.pkg})")
+                Hub.images.remove(id) // the picture of the removed one
                 Hub.replace(withImage(p, plain).first)
             } else if (!repeat) {
                 // the removed notification had changed in between, so this is other content: start over
@@ -372,6 +375,7 @@ class NotificationListener : NotificationListenerService() {
             Hub.log.add(p.pkg, p.appLabel, p.title, Outcome.DROPPED, "duplicate")
             return
         }
+        if (!cfg.dedupe) duplicates.notSkipped(p.key)
         if (p.call == null) {
             val key = pauseKey(p)
             val now = System.currentTimeMillis()

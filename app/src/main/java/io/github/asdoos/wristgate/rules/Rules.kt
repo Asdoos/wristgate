@@ -168,6 +168,16 @@ object Rules {
         if (workout && !rule.bypassWorkout) return Decision.Drop(WORKOUT)
         return Decision.Send
     }
+
+    /**
+     * Whether a skipped repeat may silently take the place of what it repeats: app, channel,
+     * classification and chat must allow it now. What only avoids alerts (muted, phone in use,
+     * quiet hours, workout) does not matter, as its content is on the watch already.
+     */
+    fun mayTakeOver(p: ParsedNotification, cfg: RuleConfig, now: LocalDateTime): Boolean {
+        val silent = cfg.copy(onlyWhenLocked = false, schedules = emptyList(), mutedUntil = null, workoutFilter = false)
+        return decide(p, silent, phoneInUse = false, now) == Decision.Send
+    }
 }
 
 /**
@@ -254,6 +264,12 @@ class DuplicateFilter {
         skipped.remove(notificationKey)
         if (prev != null && prev.notificationKey != notificationKey) skipped[notificationKey] = prev.notificationKey
         return prev != null
+    }
+
+    /** This notification is no longer a skipped repeat: it was let through without asking the filter. */
+    @Synchronized
+    fun notSkipped(notificationKey: String) {
+        skipped.remove(notificationKey)
     }
 
     /**

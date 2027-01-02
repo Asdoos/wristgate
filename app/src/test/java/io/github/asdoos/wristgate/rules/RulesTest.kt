@@ -165,6 +165,31 @@ class RulesTest {
     }
 
     @Test
+    fun repeatSentOnItsOwnNoLongerTakesOver() {
+        val f = DuplicateFilter()
+        assertFalse(f.isDuplicate("k1", "a", "t", "m", 0, 60_000))
+        assertTrue(f.isDuplicate("k2", "a", "t", "m", 1_000, 60_000))
+        f.notSkipped("k2")
+        assertEquals(emptyList<String>(), f.forget("k1"))
+    }
+
+    @Test
+    fun repeatTakesOverOnlyIfItsContentIsAllowed() {
+        fun may(p: io.github.asdoos.wristgate.notify.ParsedNotification, c: RuleConfig) = Rules.mayTakeOver(p, c, saturdayNoon)
+        // what only avoids alerts does not matter
+        val quiet = cfg().copy(
+            mutedUntil = "15:35", onlyWhenLocked = true, workoutFilter = true,
+            schedules = listOf(Schedule("q", "q", true, Schedule.ALL_DAYS, 0, 0, false)),
+        )
+        assertTrue(may(parsed(), quiet))
+        assertFalse(may(parsed(), cfg(AppRule(enabled = false))))
+        assertFalse(may(parsed(), cfg(on.copy(mutedChannels = setOf("msg")))))
+        val promotion = parsed().let { it.copy(ai = it.ai.copy(category = "promotions")) }
+        assertTrue(may(promotion, cfg()))
+        assertFalse(may(promotion, cfg().copy(blockedSystemCategories = setOf("promotions"))))
+    }
+
+    @Test
     fun mutedWatchKeepsEverythingIncludingCalls() {
         val muted = cfg().copy(mutedUntil = "15:35")
         assertEquals("watch muted until 15:35", reason(Rules.decide(parsed(), muted, false, saturdayNoon)))
