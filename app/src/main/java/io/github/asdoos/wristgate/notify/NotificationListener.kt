@@ -65,8 +65,8 @@ class NotificationListener : NotificationListenerService() {
     private val typedCalls = ConcurrentHashMap.newKeySet<String>()
     internal val duplicates = DuplicateFilter()
 
-    /** [takeOver], replaceable because unit tests have no Android behind it. */
-    internal var onRepeatsLeft: (id: Int, repeats: List<String>) -> Boolean = ::takeOver
+    /** Replaceable because unit tests have no Android to read from. */
+    internal var repeatsOnPhone: (List<String>) -> List<Pair<ParsedNotification, WatchNotification>> = ::readRepeats
     private val pauses = PauseTracker()
     private val timer = Handler(Looper.getMainLooper())
     private val nextId = AtomicInteger(((System.currentTimeMillis() / 1000) % 100_000).toInt() * 1000)
@@ -167,44 +167,37 @@ class NotificationListener : NotificationListenerService() {
         val id = ids.remove(sbn.key) ?: callId ?: return
         if (calls.remove(id) != null) Log.d(TAG, "Call notification removed: ${sbn.packageName}")
         sources.remove(id)
-        if (repeats.isEmpty() || !onRepeatsLeft(id, repeats)) Hub.remove(id)
+        release(id, repeats)
     }
 
     /**
      * The notification behind watch id [id] is gone, but [repeats] of it were skipped as duplicates.
      * The newest one still on the phone takes its place, silently, as the watch has shown this
-     * content before. False if none is left.
+     * content before. Without one, the id is taken off the watch.
      */
-    private fun takeOver(id: Int, repeats: List<String>): Boolean {
-        val cfg = Hub.settings.ruleConfig()
-        val left = try {
-            val ranking = currentRanking
-            val active = getActiveNotifications(repeats.toTypedArray()).orEmpty().associateBy { it.key }
-            repeats.mapNotNull(active::get)
-                .map { sbn -> NotificationParser.parse(this, sbn, Ranking().takeIf { ranking.getRanking(sbn.key, it) }) }
-                // changed since it was skipped: the rules decide (or have decided) about that content
-                .filter { Forwarder.contentHash(it) == lastContent[it.key] }
-                // e.g. Android has classified it since, or its app was switched off
-                .filter { Rules.mayTakeOver(it, cfg, LocalDateTime.now()) }
-        } catch (e: Exception) {
-            Hub.log.link("Skipped duplicates not readable: ${e.javaClass.simpleName}")
-            return false
+    private fun release(id: Int, repeats: List<String>) {
+        val left = if (repeats.isEmpty()) emptyList() else repeatsOnPhone(repeats)
+        if (left.isEmpty()) {
+            Hub.remove(id)
+            return
         }
         val now = System.currentTimeMillis()
-        left.forEachIndexed { i, p ->
-            val s = Hub.settings
-            val plain = Forwarder.toWatch(p, id, cfg.appNameInTitle, defaultSms, s.aiSummaries, s.aiSmartReplies, watchTexts)
+        val window = Hub.settings.dedupeMinutes * 60_000L
+        left.forEachIndexed { i, (p, n) ->
+            // its own earlier content may still be on the watch and have skipped repeats as well
+            val older = if (i == 0) duplicates.forget(p.key) else emptyList()
             // from now on the others count as repeats of the one that took over
-            val repeat = duplicates.isDuplicate(p.key, plain.app, plain.fullTitle, plain.message, now, cfg.dedupeWindowMs)
+            val repeat = duplicates.isDuplicate(p.key, n.app, n.fullTitle, n.message, now, window)
             if (i == 0) {
-                ids.put(p.key, id)?.let { old ->
-                    sources.remove(old)
-                    Hub.remove(old)
-                }
+                val old = ids.put(p.key, id)
                 sources[id] = p
                 Log.d(TAG, "Skipped duplicate takes over watch #$id (${p.pkg})")
                 Hub.images.remove(id) // the picture of the removed one
-                Hub.replace(withImage(p, plain).first)
+                Hub.replace(withImage(p, n.copy(id = id)).first) { timer.post { notOnWatch(p.key, id) } }
+                if (old != null && old != id) {
+                    sources.remove(old)
+                    release(old, older)
+                }
             } else if (!repeat) {
                 // the removed notification had changed in between, so this is other content: start over
                 duplicates.forget(p.key)
@@ -212,7 +205,31 @@ class NotificationListener : NotificationListenerService() {
                 handlePosted(p)
             }
         }
-        return left.isNotEmpty()
+    }
+
+    /** The watch no longer had [id] (e.g. after a reconnect), so [key] took over nothing: new posts count as new. */
+    internal fun notOnWatch(key: String, id: Int) {
+        if (!ids.remove(key, id)) return
+        sources.remove(id)
+        duplicates.forget(key)
+    }
+
+    /** Those of the skipped [keys] that are still on the phone and may take over, and how the watch shows them. */
+    private fun readRepeats(keys: List<String>): List<Pair<ParsedNotification, WatchNotification>> = try {
+        val s = Hub.settings
+        val cfg = s.ruleConfig()
+        val ranking = currentRanking
+        val active = getActiveNotifications(keys.toTypedArray()).orEmpty().associateBy { it.key }
+        keys.mapNotNull(active::get)
+            .map { sbn -> NotificationParser.parse(this, sbn, Ranking().takeIf { ranking.getRanking(sbn.key, it) }) }
+            // changed since it was skipped: the rules decide (or have decided) about that content
+            .filter { Forwarder.contentHash(it) == lastContent[it.key] }
+            // e.g. Android has classified it since, or its app was switched off
+            .filter { Rules.mayTakeOver(it, cfg, LocalDateTime.now()) }
+            .map { it to Forwarder.toWatch(it, 0, cfg.appNameInTitle, defaultSms, s.aiSummaries, s.aiSmartReplies, watchTexts) }
+    } catch (e: Exception) {
+        Hub.log.link("Skipped duplicates not readable: ${e.javaClass.simpleName}")
+        emptyList()
     }
 
     /** The self-test notification skips all rules so it can be tried any time. */
