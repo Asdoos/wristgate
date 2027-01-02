@@ -29,19 +29,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -461,6 +466,7 @@ fun AdvancedScreen(nav: Nav) {
     val linkLog by Hub.log.link.collectAsState()
     val ai by Hub.ai.collectAsState()
     var confirmClear by remember { mutableStateOf(false) }
+    var report by rememberSaveable { mutableStateOf<String?>(null) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
         item {
@@ -512,6 +518,8 @@ fun AdvancedScreen(nav: Nav) {
 
             SectionHeader(stringResource(R.string.adv_link_log))
             GroupCard {
+                ActionRow(stringResource(R.string.adv_share_log), Ic.Share, { report = Setup.logReport(ctx) })
+                RowDivider()
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     val t = remember { SimpleDateFormat("HH:mm:ss", Locale.GERMANY) }
                     if (linkLog.isEmpty()) Text(stringResource(R.string.adv_link_empty), fontSize = 13.sp, color = C.secondary)
@@ -525,6 +533,8 @@ fun AdvancedScreen(nav: Nav) {
             GroupCard { ActionRow(stringResource(R.string.adv_clear), Ic.Minus, { confirmClear = true }, color = C.red) }
         }
     }
+
+    report?.let { text -> ShareLogSheet(text) { report = null } }
 
     if (confirmClear) {
         AlertDialog(
@@ -540,6 +550,33 @@ fun AdvancedScreen(nav: Nav) {
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.common_cancel)) } },
             containerColor = C.card,
         )
+    }
+}
+
+/** Shows exactly the text that will be shared: it can contain personal names. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ShareLogSheet(text: String, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = C.card) {
+        Column(
+            Modifier.padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(stringResource(R.string.adv_share_log), fontSize = 24.sp, lineHeight = 29.sp, fontWeight = FontWeight.ExtraBold, color = C.text)
+            Text(stringResource(R.string.adv_share_body), fontSize = 16.sp, lineHeight = 23.sp, color = C.secondary)
+            Box(
+                Modifier.weight(1f, fill = false).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.fill)
+                    .verticalScroll(rememberScrollState()).padding(12.dp),
+            ) {
+                Text(text, fontSize = 12.sp, lineHeight = 16.sp, fontFamily = FontFamily.Monospace, color = C.text)
+            }
+            PrimaryButton(stringResource(R.string.adv_share), {
+                onDismiss()
+                Setup.shareText(ctx, text)
+            }, trailing = Ic.Share)
+            PlainButton(stringResource(R.string.common_cancel), onDismiss, Modifier.fillMaxWidth())
+        }
     }
 }
 
