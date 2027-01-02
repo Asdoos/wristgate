@@ -142,6 +142,29 @@ class RulesTest {
     }
 
     @Test
+    fun skippedRepeatsAreKnownWhenTheShownOneGoes() {
+        val f = DuplicateFilter()
+        assertFalse(f.isDuplicate("k1", "a", "t", "m", 0, 60_000))
+        assertTrue(f.isDuplicate("k2", "a", "t", "m", 1_000, 60_000))
+        assertTrue(f.isDuplicate("k3", "a", "t", "m", 2_000, 60_000))
+        assertTrue(f.isDuplicate("k4", "a", "t", "m", 3_000, 60_000))
+        assertFalse(f.isDuplicate("k3", "a", "t", "new", 4_000, 60_000)) // sent itself now
+        // still known long after the window
+        assertFalse(f.isDuplicate("k5", "a", "t", "other", 500_000, 60_000))
+        assertEquals(listOf("k4", "k2"), f.forget("k1"))
+        assertEquals(emptyList<String>(), f.forget("k1"))
+    }
+
+    @Test
+    fun removedRepeatCannotTakeOver() {
+        val f = DuplicateFilter()
+        assertFalse(f.isDuplicate("k1", "a", "t", "m", 0, 60_000))
+        assertTrue(f.isDuplicate("k2", "a", "t", "m", 1_000, 60_000))
+        assertEquals(emptyList<String>(), f.forget("k2"))
+        assertEquals(emptyList<String>(), f.forget("k1"))
+    }
+
+    @Test
     fun mutedWatchKeepsEverythingIncludingCalls() {
         val muted = cfg().copy(mutedUntil = "15:35")
         assertEquals("watch muted until 15:35", reason(Rules.decide(parsed(), muted, false, saturdayNoon)))

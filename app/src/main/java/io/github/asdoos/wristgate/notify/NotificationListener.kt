@@ -51,7 +51,7 @@ data class ChannelInfo(val id: String, val name: String, val group: String?, val
 class NotificationListener : NotificationListenerService() {
 
     /** Android notification key → watch id of what is currently on the watch. */
-    private val ids = ConcurrentHashMap<String, Int>()
+    internal val ids = ConcurrentHashMap<String, Int>()
     private val lastContent = ConcurrentHashMap<String, Int>()
     private val calls = ConcurrentHashMap<Int, CallInfo>()
 
@@ -63,7 +63,10 @@ class NotificationListener : NotificationListenerService() {
 
     /** Call notifications that had a call type before: without one they are ending, not unknown. */
     private val typedCalls = ConcurrentHashMap.newKeySet<String>()
-    private val duplicates = DuplicateFilter()
+    internal val duplicates = DuplicateFilter()
+
+    /** [takeOver], replaceable because unit tests have no Android behind it. */
+    internal var onRepeatsLeft: (id: Int, repeats: List<String>) -> Boolean = ::takeOver
     private val pauses = PauseTracker()
     private val timer = Handler(Looper.getMainLooper())
     private val nextId = AtomicInteger(((System.currentTimeMillis() / 1000) % 100_000).toInt() * 1000)
@@ -153,7 +156,7 @@ class NotificationListener : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         deciding.remove(sbn.key)
         lastContent.remove(sbn.key)
-        duplicates.forget(sbn.key)
+        val repeats = duplicates.forget(sbn.key)
         if (pauses.cancelForNotification(sbn.key) > 0) {
             val label = NotificationParser.appLabel(this, sbn.packageName)
             Hub.log.add(sbn.packageName, label, "", Outcome.DROPPED, "summary dropped: read on phone")
@@ -164,7 +167,49 @@ class NotificationListener : NotificationListenerService() {
         val id = ids.remove(sbn.key) ?: callId ?: return
         if (calls.remove(id) != null) Log.d(TAG, "Call notification removed: ${sbn.packageName}")
         sources.remove(id)
-        Hub.remove(id)
+        if (repeats.isEmpty() || !onRepeatsLeft(id, repeats)) Hub.remove(id)
+    }
+
+    /**
+     * The notification behind watch id [id] is gone, but [repeats] of it were skipped as duplicates.
+     * The newest one still on the phone takes its place, silently, as the watch has shown this
+     * content before. False if none is left.
+     */
+    private fun takeOver(id: Int, repeats: List<String>): Boolean {
+        val left = try {
+            val ranking = currentRanking
+            val active = getActiveNotifications(repeats.toTypedArray()).orEmpty().associateBy { it.key }
+            repeats.mapNotNull(active::get)
+                .map { sbn -> NotificationParser.parse(this, sbn, Ranking().takeIf { ranking.getRanking(sbn.key, it) }) }
+                // changed since it was skipped: the rules decide (or have decided) about that content
+                .filter { Forwarder.contentHash(it) == lastContent[it.key] }
+        } catch (e: Exception) {
+            Hub.log.link("Skipped duplicates not readable: ${e.javaClass.simpleName}")
+            return false
+        }
+        val cfg = Hub.settings.ruleConfig()
+        val now = System.currentTimeMillis()
+        left.forEachIndexed { i, p ->
+            val s = Hub.settings
+            val plain = Forwarder.toWatch(p, id, cfg.appNameInTitle, defaultSms, s.aiSummaries, s.aiSmartReplies, watchTexts)
+            // from now on the others count as repeats of the one that took over
+            val repeat = duplicates.isDuplicate(p.key, plain.app, plain.fullTitle, plain.message, now, cfg.dedupeWindowMs)
+            if (i == 0) {
+                ids.put(p.key, id)?.let { old ->
+                    sources.remove(old)
+                    Hub.remove(old)
+                }
+                sources[id] = p
+                Log.d(TAG, "Skipped duplicate takes over watch #$id (${p.pkg})")
+                Hub.replace(withImage(p, plain).first)
+            } else if (!repeat) {
+                // the removed notification had changed in between, so this is other content: start over
+                duplicates.forget(p.key)
+                lastContent.remove(p.key)
+                handlePosted(p)
+            }
+        }
+        return left.isNotEmpty()
     }
 
     /** The self-test notification skips all rules so it can be tried any time. */

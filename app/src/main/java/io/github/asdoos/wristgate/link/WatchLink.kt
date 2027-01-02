@@ -232,6 +232,19 @@ class WatchLink(context: Context, private val listener: Listener) {
         }
     }
 
+    /** Like [post], but only if the watch has this id or it still waits: never a new alert. */
+    fun replace(n: WatchNotification) {
+        h.post {
+            if (ready && subscribed) {
+                Log.d(TAG, "↻ watch #${n.id}")
+                gncs.replace(n)
+            } else {
+                val i = pending.indexOfFirst { it.second.id == n.id }
+                if (i >= 0) pending[i] = pending[i].first to n
+            }
+        }
+    }
+
     fun remove(id: Int) {
         h.post {
             Log.d(TAG, "× watch #$id")

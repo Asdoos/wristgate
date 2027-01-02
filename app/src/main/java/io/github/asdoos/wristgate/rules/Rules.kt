@@ -233,12 +233,16 @@ class PauseTracker {
  * Remembers what was sent recently and reports repeats within the window. Once the phone removed
  * the notification it is off the watch as well, so [forget] lets the same content through again:
  * Google Calendar, for example, replaces an event's first reminder with an identical second one.
- * Thread-safe.
+ * It also remembers the repeats it reported, so one of them can take the place of the removed
+ * notification on the watch. Thread-safe.
  */
 class DuplicateFilter {
     private class Seen(val notificationKey: String, val at: Long)
 
     private val seen = HashMap<List<String>, Seen>()
+
+    /** Skipped repeat → the notification on the watch it repeats, oldest first. Outlives the window. */
+    private val skipped = LinkedHashMap<String, String>()
 
     @Synchronized
     fun isDuplicate(notificationKey: String, app: String, title: String, message: String, now: Long, windowMs: Long): Boolean {
@@ -247,12 +251,21 @@ class DuplicateFilter {
         val prev = seen[content]
         // a repeat stays tied to the notification that is on the watch
         seen[content] = Seen(prev?.notificationKey ?: notificationKey, now)
+        skipped.remove(notificationKey)
+        if (prev != null && prev.notificationKey != notificationKey) skipped[notificationKey] = prev.notificationKey
         return prev != null
     }
 
-    /** The Android notification was removed: its content is no longer a duplicate. */
+    /**
+     * The Android notification was removed: its content is no longer a duplicate. Returns the keys
+     * of the repeats that were skipped because of it, newest first, and forgets them as well.
+     */
     @Synchronized
-    fun forget(notificationKey: String) {
+    fun forget(notificationKey: String): List<String> {
         seen.values.removeIf { it.notificationKey == notificationKey }
+        skipped.remove(notificationKey)
+        val repeats = skipped.filterValues { it == notificationKey }.keys.reversed()
+        repeats.forEach { skipped.remove(it) }
+        return repeats
     }
 }

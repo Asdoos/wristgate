@@ -59,6 +59,11 @@ class GncsServer(
         sendUpdate(if (isUpdate) Gncs.UPDATE_MODIFY else Gncs.UPDATE_ADD, n)
     }
 
+    /** Swaps the content behind an id the watch already has, without a new alert; else does nothing. */
+    fun replace(n: WatchNotification) {
+        if (n.id in store) post(n)
+    }
+
     fun remove(id: Int) {
         val n = store.remove(id) ?: return
         sendUpdate(Gncs.UPDATE_REMOVE, n)
